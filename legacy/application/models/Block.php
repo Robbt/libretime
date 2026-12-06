@@ -1384,7 +1384,24 @@ SQL;
 
             $sizeOfInsert = count($insertList);
 
-            while (!$isFull() && $repeat && $sizeOfInsert > 0) {
+            // The filler can only ever add copies of accepted tracks; once
+            // the shortest accepted track no longer fits the remaining time
+            // there is nothing left to do. Without this check a time-limited
+            // block with overflow disabled deadlocks here forever: $isFull()
+            // demands totalTime > blockTime strictly, while $addTrack caps
+            // the total AT the limit when overflow is off — the loop would
+            // pick randomly and silently no-op for eternity (auto-populate
+            // hanging mid-pass). Same exit condition the random-sort branch
+            // above has always used.
+            $shortestAcceptedLength = $sizeOfInsert > 0
+                ? min(array_map(
+                    fn (Track $item): float => $item->length,
+                    array_slice($insertList, 0, $sizeOfInsert)
+                ))
+                : 0;
+
+            while (!$isFull() && $repeat && $sizeOfInsert > 0
+                && ($blockTime === null || $blockTime - $totalTime >= $shortestAcceptedLength)) {
                 Logging::debug('adding repeated tracks.');
                 Logging::debug('total time = ' . $totalTime);
                 $track = $insertList[array_rand(array_slice($insertList, 0, $sizeOfInsert))];
