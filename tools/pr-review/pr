@@ -29,7 +29,13 @@ wt()    { echo "$(dirname "$ROOT")/libretime-pr-$1"; }
 proj()  { echo "lr-pr-$1"; }
 compose() {
             local n=$1; shift
+            local cfg="$HOME/.cache/pr-review/${n}/config.yml"
+            local envs=()
+            # window-correct public_urls for UI links (Listen button); absent
+            # for stacks never brought up through this harness
+            [ -f "$cfg" ] && envs=("LIBRETIME_CONFIG_FILEPATH=$cfg")
                                (cd "$(wt "$n")" && COMPOSE_PROJECT_NAME="$(proj "$n")" \
+    env "${envs[@]+"${envs[@]}"}" \
     docker compose -f docker-compose.yml -f docker-compose.override.yml \
     -f docker-compose.pr-review.yml "$@")
 }
@@ -95,6 +101,23 @@ services:
   mailpit:    { ports: !override [ "$((base + 9)):8025", "$((base + 10)):1025" ] }
 YML
   echo "port window: nginx http://localhost:${base}  icecast $((base + 1))/$((base + 2))  postgres $((base + 6))"
+  write_config "$n"
+}
+
+# The dev config's public_url values (localhost:8080/8443/8001/8002) are the
+# stock single-stack dev ports; the harness publishes each stack in its own
+# port window, so UI-generated links (the Listen button!) would point at
+# closed ports. Generate a window-correct config OUTSIDE the worktree (the PR
+# tree stays pristine) and point LIBRETIME_CONFIG_FILEPATH at it via compose().
+write_config() {
+  local n=$1 base=$((10000 + (10#$n % 200) * 16)) cfg
+  cfg="$HOME/.cache/pr-review/${n}/config.yml"
+  mkdir -p "$(dirname "$cfg")"
+  sed -e "s|^  public_url: http://localhost:8080$|  public_url: http://localhost:${base}|" \
+      -e "s|public_url: https\?://localhost:8443/|public_url: http://localhost:$((base + 1))/|g" \
+      -e "s|public_url: https\?://localhost:8001/|public_url: http://localhost:$((base + 3))/|g" \
+      -e "s|public_url: https\?://localhost:8002/|public_url: http://localhost:$((base + 4))/|g" \
+      "$(wt "$n")/dev/config.yml" > "$cfg"
 }
 
 case "${1:-}" in
@@ -136,6 +159,8 @@ case "${1:-}" in
     n=${2:?usage: pr up <num> [services...]}
     shift 2
     [ -f "$(wt "$n")/docker-compose.pr-review.yml" ] || write_override "$n"
+    # regenerate on every up: dev/config.yml may have changed on the PR branch
+    write_config "$n"
     if [ $# -gt 0 ]; then
       targets="$*"
     else
