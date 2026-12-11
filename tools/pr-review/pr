@@ -167,7 +167,11 @@ case "${1:-}" in
       targets=$(affected_services "$n")
       if [ -z "$targets" ]; then
         echo "no buildable service dirs touched - starting stack from published images"
-        compose "$n" up -d; exit 0
+        compose "$n" up -d
+        # services recreated by a config/port change get new container IPs;
+        # nginx pins upstreams at start - one cheap restart beats 502 mysteries
+        compose "$n" restart nginx > /dev/null 2>&1 || true
+        exit 0
       fi
     fi
     echo "building from PR tree: ${targets}"
@@ -178,6 +182,7 @@ case "${1:-}" in
     # can lose the race against api joining the network; idempotent re-up
     sleep 5
     compose "$n" up -d --no-build 2> /dev/null || true
+    compose "$n" restart nginx > /dev/null 2>&1 || true
     echo "stack up. first run: pr setup ${n}; then pr ui ${n}"
     ;;
   sync)
