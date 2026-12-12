@@ -1,0 +1,118 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+#
+# Standalone Debian 12 (bookworm) machine for LibreTime.
+# The repo Vagrantfile predates #3238 (installer Debian 12 support) and defines
+# only focal/bullseye; the installer itself does support debian-12/bookworm.
+#
+# Usage - the machine lives in THIS file, so Vagrant must be told (there is
+# no `vagrant up -f`; it is an env var):
+#
+#   from WSL  (needs a working libvirtd in WSL; see DrvFs note below):
+#     VAGRANT_VAGRANTFILE=Vagrantfile.bookworm vagrant up bookworm
+#
+#   from Windows PowerShell in a Windows-side clone (recommended: install
+#   Vagrant + VirtualBox on Windows; real HW virtualization, default shared
+#   folder works normally):
+#     $env:VAGRANT_VAGRANTFILE="Vagrantfile.bookworm"; vagrant up bookworm
+#
+# UI: http://192.168.10.100:8080 (also forwarded to localhost:8080)
+#
+# No NFS synced folders (the repo Vagrantfile's setup_nfs is a trap on
+# Windows hosts); a private network provides the installer's public URL.
+
+# VBox >=7 restricts host-only networks to 192.168.56.0/21 (see
+# C:\Program Files\Oracle\VirtualBox\networks.conf); the repo Vagrantfile's
+# 192.168.10.100 predates that policy and fails to attach on fresh installs.
+VM_IP  = '192.168.56.100'
+CPUS   = ENV.fetch('VAGRANT_CPUS', 2).to_i
+MEMORY = ENV.fetch('VAGRANT_MEMORY', 2048).to_i   # 1024 (repo default) is tight for postgres+rabbit+services
+
+Vagrant.configure('2') do |config|
+  config.vm.define 'bookworm' do |vm|
+    vm.vm.box = 'bento/debian-12'
+    vm.vm.network 'private_network', ip: VM_IP
+    # WSL-native paths (ext4) cannot be provider-mounted - vagrant aborts with
+    # "host path ... must be located on a file system with DrvFs type". rsync
+    # transports them fine instead (after local edits: vagrant rsync bookworm
+    # && vagrant provision bookworm). From Windows hosts the default VirtualBox
+    # shared folder works normally, so keep it there.
+    if ENV['WSL_DISTRO_NAME']
+      # Vagrant docs (other/wsl): synced folders from a VolFs (WSL-native) project
+      # dir are only supported by implementations that explicitly opt in - the
+      # rsync plugin does NOT (it silently syncs nothing, no /vagrant ever
+      # appears). Two supported shapes:
+      #   a) project dir on DrvFs (/mnt/c/...): the default VirtualBox shared
+      #      folder works AND is a live mount - the recommended dev loop.
+      #   b) project dir on VolFs: no mount; keep the repo in the guest via
+      #      'git clone' instead (or move the project to /mnt/c).
+      if Dir.pwd.start_with?('/mnt/')
+        vm.vm.synced_folder '.', '/vagrant', mount_options: ['fmode=775', 'dmode=775']
+      else
+        # Explicitly disable Vagrant's auto-added default /vagrant folder -
+        # otherwise the VirtualBox provider rejects the config outright
+        # ("host path ... must be located on a file system with DrvFs type").
+        # The guest's /vagrant is then ours to populate via git clone.
+        vm.vm.synced_folder '.', '/vagrant', disabled: true
+        $stderr.puts("[vagrant-wsl] NOTE: project dir is WSL-native (VolFs); synced folders " \
+                     "are unavailable. Guest code is provisioned via git clone - see " \
+                     "tools/vagrant-wsl/README.md, or run from a /mnt/c worktree.")
+      end
+      # Separate WSL-NAT issue: the VirtualBox SSH forward listens on the
+      # WINDOWS loopback, invisible from WSL. Opt-in: route SSH via the WSL
+      # gateway (= Windows host) after running fix-vagrant-link.sh. With
+      # mirrored networking (.wslconfig) plain 127.0.0.1 works and this stays off.
+      if ENV['VAGRANT_WSL_SSH_VIA_GATEWAY']
+        windows_gw = `ip route show default`.slice(%r{via (\S+)}, 1)
+        if windows_gw
+          vm.ssh.host = windows_gw
+          vm.ssh.port = 2222
+        end
+      end
+    end
+    # Host ports live in their own range by default (ollama on 8080, Docker
+    # Desktop stacks, dev servers... all squat the stock ports). Note Vagrant's
+    # auto_correct only resolves collisions with OTHER VAGRANT VMS - a foreign
+    # listener is never detected, the forward is just shadowed. So: distinct
+    # defaults, overridable per shell via VM_HOST_* env vars.
+    {
+      Integer(ENV.fetch('VM_HOST_WEB',   18080)) => 8080,
+      Integer(ENV.fetch('VM_HOST_API',    18081)) => 8081,
+      Integer(ENV.fetch('VM_HOST_ICECAST', 18000)) => 8000,
+      Integer(ENV.fetch('VM_HOST_IN1',    18001)) => 8001,
+      Integer(ENV.fetch('VM_HOST_IN2',    18002)) => 8002,
+    }.each do |host, guest|
+      vm.vm.network 'forwarded_port', guest: guest, host: host, auto_correct: true, id: "port-#{guest}"
+    end
+    %w[virtualbox hyperv libvirt].each do |p|
+      vm.vm.provider p do |v|
+        v.cpus   = CPUS
+        v.memory = MEMORY
+      end
+    end
+  end
+
+  config.vm.provision 'prepare', type: 'shell', path: 'installer/vagrant/debian.sh'
+
+  config.vm.provision 'install', type: 'shell', inline: <<-SCRIPT
+    set -e
+    # VolFs mode has no synced folder - make sure the code is present.
+    # (Passwordless sudo for the vagrant user is part of every box.)
+    if [ ! -f /vagrant/install ]; then
+      sudo git clone --depth 1 https://github.com/libretime/libretime /vagrant
+    fi
+    cd /vagrant
+
+    LIBRETIME_POSTGRESQL_PASSWORD=libretime \\
+    LIBRETIME_RABBITMQ_PASSWORD=libretime \\
+    bash install \\
+      --in-place \\
+      http://#{VM_IP}:8080
+
+    installer/vagrant/post-install.sh
+
+    libretime-api migrate
+
+    systemctl restart libretime.target
+  SCRIPT
+end
