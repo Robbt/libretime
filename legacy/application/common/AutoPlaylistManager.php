@@ -39,7 +39,24 @@ class AutoPlaylistManager
     {
         static::populateUpcomingShowInstances();
 
-        $autoPlaylists = static::_upcomingAutoPlaylistShows();
+        // on-air first: an instance that started unbuilt (created inside its
+        // own build window, or revived after downtime covering it) is past
+        // the upcoming selector forever - without this pass it airs silence
+        // on-air candidates are restricted to instances that have never
+        // been filled at all: if an operator already jumped in manually,
+        // the show is theirs (same spirit as modified_instance) and
+        // extending it from the task would race their playlist
+        $onAir = array_filter(
+            static::_onAirAutoPlaylistShows()->getData(),
+            static function ($instance) {
+                return CcScheduleQuery::create()
+                    ->filterByDbInstanceId($instance->getDbId())->count() === 0;
+            }
+        );
+        $autoPlaylists = array_merge(
+            $onAir,
+            static::_upcomingAutoPlaylistShows()->getData()
+        );
         foreach ($autoPlaylists as $autoplaylist) {
             // creates a ShowInstance object to build the playlist in from the ShowInstancesQuery Object
             $si = new Application_Model_ShowInstance($autoplaylist->getDbId());
@@ -148,6 +165,30 @@ class AutoPlaylistManager
 
     /**
      * Find all show instances starting in the next hour with autoplaylists not yet added to the schedule.
+     *
+     * Show instances on air right now whose auto-playlist was never built
+     * and never had anything scheduled at all.
+     *
+     * @return PropelObjectCollection instances needing an immediate catch-up build
+     */
+    protected static function _onAirAutoPlaylistShows()
+    {
+        $now = new DateTime('now', new DateTimeZone('UTC'));
+
+        return CcShowInstancesQuery::create()
+            ->filterByDbModifiedInstance(false)
+            ->filterByDbStarts($now, Criteria::LESS_EQUAL)
+            ->filterByDbEnds($now, Criteria::GREATER_THAN)
+            ->useCcShowQuery('a', 'left join')
+            ->filterByDbHasAutoPlaylist(true)
+            ->endUse()
+            ->filterByDbAutoPlaylistBuilt(false)
+            ->find();
+    }
+
+    /**
+     * Find all show instances starting in the next lead-time with autoplaylists
+     * not yet added to the schedule.
      *
      * @return PropelObjectCollection collection of ShowInstance objects
      *                                that have unbuilt autoplaylists

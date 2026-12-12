@@ -780,6 +780,13 @@ final class Application_Model_Scheduler
                             if (empty($pos)) {
                                 $pos = 0;
                                 $nextStartDT = new DateTime($instance->getDbStarts(), new DateTimeZone('UTC'));
+                                $nowDT = new DateTime('now', new DateTimeZone('UTC'));
+                                if ($nextStartDT < $nowDT) {
+                                    // instance started without ever being built
+                                    // (auto-playlist window elapsed): fill from
+                                    // now, not through already-elapsed minutes
+                                    $nextStartDT = $nowDT;
+                                }
                             } else {
                                 $linkedItem_sql = 'SELECT ends FROM cc_schedule '
                                     . "WHERE instance_id = {$instanceId} "
@@ -808,6 +815,11 @@ final class Application_Model_Scheduler
                     // selected empty row to add after
                     else {
                         $showStartDT = new DateTime($instance->getDbStarts(), new DateTimeZone('UTC'));
+                        $nowDT = new DateTime('now', new DateTimeZone('UTC'));
+                        if ($showStartDT < $nowDT) {
+                            // same as above: never schedule into elapsed minutes
+                            $showStartDT = $nowDT;
+                        }
                         $nextStartDT = $this->findNextStartTime($showStartDT, $instanceId);
 
                         // first item in show so start position counter at 0
