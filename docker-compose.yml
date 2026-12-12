@@ -119,6 +119,20 @@ services:
       ICECAST_ADMIN_PASSWORD: ${ICECAST_ADMIN_PASSWORD:-hackme} # Change me !
       ICECAST_RELAY_PASSWORD: ${ICECAST_RELAY_PASSWORD:-hackme} # Change me !
 
+  # Opt-in dead-air detection on the rendered output (docker compose --profile silence-watcher up -d)
+  silence-watcher:
+    build: ../../tools/silence-watcher
+    profiles: ["silence-watcher"]
+    command:
+      - --url=http://icecast:8000/main.ogg
+      - --max-silence=30
+      - --webhook=${SILENCE_WEBHOOK:-}
+      - --smtp-host=${SMTP_HOST:-}
+      - --mail-to=${SILENCE_MAIL_TO:-}
+    restart: unless-stopped
+    depends_on:
+      - icecast
+
 volumes:
   postgres_data: {}
   rabbitmq_data: {}
