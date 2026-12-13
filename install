@@ -354,6 +354,7 @@ check_distribution()  {
   case "$ID-$VERSION_ID" in
     debian-12)    is_debian=true && distro="bookworm" ;;
     ubuntu-24.04) is_ubuntu=true && distro="noble" ;;
+    ubuntu-26.04) is_ubuntu=true && distro="resolute" ;;
     *)
       error "could not determine supported distribution '$ID-$VERSION_ID'
 
@@ -387,6 +388,18 @@ list_packages() {
 
 prepare_packages_install() {
   if $is_ubuntu || $is_debian; then
+    DEBIAN_FRONTEND=noninteractive apt-get -q update
+  fi
+
+  if $is_ubuntu; then
+    # The PPA only publishes up to noble. From resolute (26.04) on, Ubuntu
+    # itself ships the liquidsoap we need (2.4 in universe), so the extra
+    # repository is skipped rather than chased.
+    if [ "$distro" != "resolute" ]; then
+      install_packages software-properties-common
+      add-apt-repository -y ppa:libretime/libretime
+    fi
+
     DEBIAN_FRONTEND=noninteractive apt-get -q update
   fi
 }

@@ -42,3 +42,8 @@ jobs:
     with:
       context: playout
       release: noble
+  test-resolute:
+    uses: ./.github/workflows/_python-test.yml
+    with:
+      context: playout
+      release: resolute

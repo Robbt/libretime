@@ -1,0 +1,90 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+#
+# Standalone Ubuntu 26.04 LTS (resolute raccoon) machine for LibreTime,
+# pairing with the installer mapping `ubuntu-26.04 -> resolute` and the
+# Liquidsoap 2.4 scripts added alongside it (Ubuntu ships liquidsoap 2.4.0
+# in resolute/universe - no PPA involved).
+#
+# Box situation: bento/generic have no 26.04 box yet as of 2026-12;
+# onlyoffice/base-ubuntu2604 is a published minimal Ubuntu-26.04 base for
+# VirtualBox/libvirt. Swap vm.box once bento ships one (nothing else here
+# is box-specific).
+#
+# Usage:
+#   VAGRANT_VAGRANTFILE=Vagrantfile.resolute vagrant up resolute
+#
+# Lab mode (test an unmerged branch from your fork):
+#   LIBRETIME_VAGRANT_REPO=https://github.com/robbt/libretime \
+#   LIBRETIME_VAGRANT_BRANCH=feat/resolute-ls24 \
+#   VAGRANT_VAGRANTFILE=Vagrantfile.resolute vagrant up resolute --provision
+#
+# Same WSL accommodations as Vagrantfile.bookworm (see tools/vagrant-wsl/):
+# DrvFs live mount vs VolFs git-clone, and VAGRANT_WSL_SSH_VIA_GATEWAY.
+
+VM_IP  = '192.168.56.101'   # .100 is the bookworm VM; VBox >=7 range (192.168.56.0/21)
+CPUS   = ENV.fetch('VAGRANT_CPUS', 2).to_i
+MEMORY = ENV.fetch('VAGRANT_MEMORY', 2048).to_i
+
+REPO   = ENV.fetch('LIBRETIME_VAGRANT_REPO', 'https://github.com/libretime/libretime')
+BRANCH = ENV.fetch('LIBRETIME_VAGRANT_BRANCH', 'main')
+
+Vagrant.configure('2') do |config|
+  config.vm.define 'resolute' do |vm|
+    vm.vm.box = 'onlyoffice/base-ubuntu2604'
+    vm.vm.network 'private_network', ip: VM_IP
+    if ENV['WSL_DISTRO_NAME']
+      if Dir.pwd.start_with?('/mnt/')
+        vm.vm.synced_folder '.', '/vagrant', mount_options: ['fmode=775', 'dmode=775']
+      else
+        vm.vm.synced_folder '.', '/vagrant', disabled: true
+        $stderr.puts('[vagrant-wsl] NOTE: VolFs project dir - guest code comes from ' \
+                     "git clone of #{REPO}##{BRANCH}; see tools/vagrant-wsl/README.md")
+      end
+      if ENV['VAGRANT_WSL_SSH_VIA_GATEWAY']
+        windows_gw = `ip route show default`.slice(%r{via (\S+)}, 1)
+        if windows_gw
+          vm.ssh.host = windows_gw
+          vm.ssh.port = 2222
+        end
+      end
+    end
+    {
+      Integer(ENV.fetch('VM_HOST_WEB',    19080)) => 8080,
+      Integer(ENV.fetch('VM_HOST_API',    19081)) => 8081,
+      Integer(ENV.fetch('VM_HOST_ICECAST', 19000)) => 8000,
+      Integer(ENV.fetch('VM_HOST_IN1',    19001)) => 8001,
+      Integer(ENV.fetch('VM_HOST_IN2',    19002)) => 8002,
+    }.each do |host, guest|
+      vm.vm.network 'forwarded_port', guest: guest, host: host, auto_correct: true, id: "port-#{guest}"
+    end
+    %w[virtualbox hyperv libvirt].each do |p|
+      vm.vm.provider p do |v|
+        v.cpus   = CPUS
+        v.memory = MEMORY
+      end
+    end
+  end
+
+  config.vm.provision 'prepare', type: 'shell', path: 'installer/vagrant/debian.sh'
+
+  config.vm.provision 'install', type: 'shell', inline: <<-SCRIPT
+    set -e
+    if [ ! -f /vagrant/install ]; then
+      sudo git clone --depth 1 -b #{BRANCH} #{REPO} /vagrant
+    fi
+    cd /vagrant
+
+    LIBRETIME_POSTGRESQL_PASSWORD=libretime \\
+    LIBRETIME_RABBITMQ_PASSWORD=libretime \\
+    bash install \\
+      --in-place \\
+      http://#{VM_IP}:8080
+
+    installer/vagrant/post-install.sh
+
+    libretime-api migrate
+
+    systemctl restart libretime.target
+  SCRIPT
+end

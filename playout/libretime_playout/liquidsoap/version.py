@@ -14,8 +14,11 @@ def parse_liquidsoap_version(version: str) -> tuple[int, int, int]:
 
 
 def get_liquidsoap_version() -> tuple[int, int, int]:
+    # `liquidsoap --check` stops executing top-level print() from 2.4 on,
+    # which made version detection return (0, 0, 0) there; `--version`
+    # prints "Liquidsoap X.Y.Z" on the first line from 1.4 through 2.4.
     cmd = run(
-        ("liquidsoap", "--check", "print(liquidsoap.version) shutdown()"),
+        ("liquidsoap", "--version"),
         check=True,
         capture_output=True,
         text=True,
