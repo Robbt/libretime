@@ -23,7 +23,23 @@ settings.server.telnet.port.set({{ config.liquidsoap.server_listen_port }})
 
 settings.harbor.bind_addrs.set({{ config.liquidsoap.harbor_listen_address | tojson }})
 
+{% if version >= (2, 2) -%}
+{#- settings.harbor.ssl was removed in Liquidsoap 2.2 (measured on 2.4.0:
+    'this value has no method ssl'); harbor TLS is a transport option now.
+    http.transport.unix is the plaintext member (there is no .tcp); measured
+    with transport=http.transport.unix harbor still binds TCP and answers
+    SOURCE requests, so remote live inputs are unaffected.
+    Bound here, before the script defines the `http` source, which shadows
+    the stdlib http namespace from that point on. -#}
 {% if config.liquidsoap.harbor_ssl_certificate -%}
+harbor_transport = http.transport.ssl(
+  certificate={{ config.liquidsoap.harbor_ssl_certificate | quote }},
+  key={{ config.liquidsoap.harbor_ssl_private_key | quote }}
+)
+{% else -%}
+harbor_transport = http.transport.unix
+{% endif -%}
+{% elif config.liquidsoap.harbor_ssl_certificate -%}
 settings.harbor.ssl.certificate.set({{ config.liquidsoap.harbor_ssl_certificate | quote }})
 settings.harbor.ssl.private_key.set({{ config.liquidsoap.harbor_ssl_private_key | quote }})
 {% if config.liquidsoap.harbor_ssl_password -%}
