@@ -35,6 +35,9 @@ settings.harbor.bind_addrs.set({{ config.liquidsoap.harbor_listen_address | tojs
 harbor_transport = http.transport.ssl(
   certificate={{ config.liquidsoap.harbor_ssl_certificate | quote }},
   key={{ config.liquidsoap.harbor_ssl_private_key | quote }}
+{%- if config.liquidsoap.harbor_ssl_password %},
+  password={{ config.liquidsoap.harbor_ssl_password | quote }}
+{%- endif %}
 )
 {% else -%}
 harbor_transport = http.transport.unix
