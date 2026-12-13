@@ -5,11 +5,14 @@ run them together while each PR stays independent and reviewable upstream. Nothi
 here merges anything upstream; when a PR lands on `main`, the merge commit here just
 becomes a no-op-shaped ancestor.
 
-Contents (as of 2026-12-12): `fix/ls21-webstream` (webstreams on Liquidsoap 2.1+) ·
-`fix/repeat-filler-infinite-loop` · `fix/autoload-catchup-onair` · `feat/silence-watcher` ·
-`fix/vagrant-bookworm` (+ VirtualBox ≥7 host-only range fix) · `feat/demo-seed` ·
-`tools/pr-review` (docker review harness) · `chore/rector-typed-props` · standalone
-`Vagrantfile.bookworm` + `tools/vagrant-wsl/` field notes. All merged with `--no-ff`
+Contents (as of 2026-12-13): webstreams on Liquidsoap 2.1+ (`fix/ls21-webstream`, #3427) ·
+playout continuity cluster: cache-cleanup grace (#3402), download size check (#3420),
+late cue clamp (#3407), reconcile ended media (#3406) · smart-block repeat filler ·
+on-air autoload catch-up · `feat/silence-watcher` · `fix/vagrant-bookworm` (+VirtualBox≥7) ·
+`feat/demo-seed` · `tools/pr-review` (#3416) · rector (#3431, now also upstream) ·
+python-version rationale comments · standalone `Vagrantfile.bookworm` + `tools/vagrant-wsl/` ·
+**noble/LS2.2 support from PR #3424 (caveman99) with the webstream fix ported into its 2.2
+scripts** (needs an ls>=2.2 `--check` pass on the noble image before trusting). All merged with `--no-ff`
 for provenance; zero conflicts except a Scheduler.php auto-merge.
 
 ## Run it with docker (the fast loop)
