@@ -353,6 +353,7 @@ check_distribution()  {
   # shellcheck disable=SC2034
   case "$ID-$VERSION_ID" in
     debian-12)    is_debian=true && distro="bookworm" ;;
+    ubuntu-26.04) is_ubuntu=true && distro="resolute" ;;
     *)
       error "could not determine supported distribution '$ID-$VERSION_ID'
 
