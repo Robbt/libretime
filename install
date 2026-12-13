@@ -391,8 +391,13 @@ prepare_packages_install() {
   fi
 
   if $is_ubuntu; then
-    install_packages software-properties-common
-    add-apt-repository -y ppa:libretime/libretime
+    # The PPA only publishes up to noble. From resolute (26.04) on, Ubuntu
+    # itself ships the liquidsoap we need (2.4 in universe), so the extra
+    # repository is skipped rather than chased.
+    if [ "$distro" != "resolute" ]; then
+      install_packages software-properties-common
+      add-apt-repository -y ppa:libretime/libretime
+    fi
 
     DEBIAN_FRONTEND=noninteractive apt-get -q update
   fi
