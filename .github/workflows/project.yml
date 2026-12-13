@@ -36,6 +36,17 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
+          # Pinned like every other python job here (3.14 in _python-lint.yml,
+          # api-schema.yml and the pre-commit job above). "3.x" silently moved this
+          # runner to 3.15.1, where pylint's --jobs path pickles the linter through
+          # dill and dill still reads code.co_lnotab - which that interpreter no
+          # longer has:
+          #
+          #   AttributeError: 'code' object has no attribute 'co_lnotab'
+          #   when serializing pylint.lint.pylinter.PyLinter object
+          #
+          # A lint gate whose interpreter changes on its own is not a gate: the same
+          # commit passes on Monday and fails on Wednesday for a reason no diff caused.
           python-version: "3.14"
       - run: make all
         working-directory: tools
