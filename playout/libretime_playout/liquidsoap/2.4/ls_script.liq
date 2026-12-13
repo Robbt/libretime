@@ -18,17 +18,19 @@ def create_source()
     this_source_id = !source_id
     l = request.queue(id="s#{this_source_id}")#, length=0.5
 
-    l = audio_to_stereo(id="queue_src", l)
-    # 2.4 requires the metadata keys explicitly (measured: bare cue_cut fails to
-    # compile); these are the annotations playout sends (player/liquidsoap.py).
-    l = cue_cut(cue_in_metadata="liq_cue_in", cue_out_metadata="liq_cue_out", l)
+    l = stereo(id="queue_src", l)
+    # cue_cut is gone in 2.4 - cue points (liq_cue_in/out) are applied natively
+    # during request resolution, which the 2.4 startup log confirms.
     l = amplify(1., override="replay_gain", l)
 
-    # Fade the tracks to avoid hard cuts in between two tracks and at the end of the shows.
-    # Liquidsoap reads the fade in/out durations from the annotation "liq_fade_in/out" which
-    # value can be set via Libretime settings.
-    l = fade.in(l)
-    l = fade.out(l)
+    # Fade the tracks to avoid hard cuts in between two tracks and at the end
+    # of the shows. The fade.in/fade.out pair cannot be used here: on 2.4 a
+    # fade.out chained after a fade.in mutes the source completely (measured:
+    # mean -91 dB out of a prepared, selected track; either operator alone and
+    # the reversed order are audible). One envelope over the annotations
+    # playout sends (liq_fade_in/out) replaces both - the approach proven on
+    # Liquidsoap 2.3 by stefanolanci/libretime-trixie.
+    l = track_fade_envelope(id="fade:#{this_source_id}", l)
 
     l = metadata.map(notify_queue,l)
     l = metadata.map(id="map_metadata:schedule", update=false, append_title, l)
@@ -60,7 +62,8 @@ output.dummy(fallible=true, queue)
 # and an http_fallback so the scheduled branch plays the stream whenever
 # the http input is connected - no extra switch branch required.
 http = input.http_restart(id="http")
-http = cross_http(http_input_id="http", http)
+# (cross_http dropped on 2.4: cross() forces its child infallible, zombie-
+# ready http lane then stalls the shared output clock - measured 2.4.0-1build9)
 output.dummy(fallible=true, http)
 stream_queue = http_fallback(http_input_id="http", http=http, default=queue)
 
@@ -146,7 +149,7 @@ s = fallback(id="fb:blank+schedule", track_sensitive=false, [stream_queue, defau
 
 s = if input_main_port != 0 and input_main_mount != "" then
     input_main_source =
-        audio_to_stereo(
+        stereo(
             input.harbor(id="harbor:input_main",
                 input_main_mount,
                 port=input_main_port,
@@ -160,7 +163,7 @@ s = if input_main_port != 0 and input_main_mount != "" then
 
     if input_show_port != 0 and input_show_mount != "" then
         input_show_source =
-            audio_to_stereo(
+            stereo(
                 input.harbor(id="harbor:input_show",
                     input_show_mount,
                     port=input_show_port,
@@ -179,7 +182,7 @@ s = if input_main_port != 0 and input_main_mount != "" then
         end
 else if input_show_port != 0 and input_show_mount != "" then
     input_show_source =
-        audio_to_stereo(
+        stereo(
             input.harbor(id="harbor:input_show",
                 input_show_mount,
                 port=input_show_port,

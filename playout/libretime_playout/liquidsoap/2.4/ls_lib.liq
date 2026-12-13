@@ -4,6 +4,58 @@ def gateway(args)
   process.run(command)
 end
 
+# Per-track fade envelope for the scheduled queues, replacing the 1.x-era
+# fade.in/fade.out pair. On Liquidsoap 2.4 a fade.out wrapped around a fade.in
+# mutes its source entirely (measured: -91 dB from a prepared, selected track),
+# so the envelope is computed here from the liq_fade_in/out annotations that
+# playout attaches to each request. Adapted from the Liquidsoap 2.3 work in
+# stefanolanci/libretime-trixie.
+def track_fade_envelope(~id, s)
+  fade_in = ref(0.)
+  fade_out = ref(0.)
+
+  def clamp_fade(v)
+    if v < 0. then 0.
+    elsif v > 30. then 30.
+    else v end
+  end
+
+  def read_fade(m, key, current)
+    if m[key] == "" then 0.
+    else clamp_fade(float_of_string(default=current, m[key])) end
+  end
+
+  def update_fades(m)
+    fade_in := read_fade(m, "liq_fade_in", fade_in())
+    fade_out := read_fade(m, "liq_fade_out", fade_out())
+    log("FADEDBG in=#{fade_in()} out=#{fade_out()}")
+    m
+  end
+
+  s = metadata.map(update_fades, s)
+
+  def gain()
+    elapsed = source.elapsed(s)
+    remaining = source.remaining(s)
+
+    in_gain =
+      if fade_in() <= 0. then 1.
+      elsif elapsed <= 0. then 0.
+      elsif elapsed >= fade_in() then 1.
+      else elapsed / fade_in() end
+
+    out_gain =
+      if fade_out() <= 0. then 1.
+      elsif remaining <= 0. then 1.
+      elsif remaining >= fade_out() then 1.
+      else remaining / fade_out() end
+
+    if in_gain < out_gain then in_gain else out_gain end
+  end
+
+  amplify(id=id, override=null, gain, s)
+end
+
 def notify(m)
   gateway("media '#{m['schedule_table_id']}'")
 end
@@ -145,7 +197,7 @@ def input.http_restart(~id,~initial_url="http://dummy/url")
   # a fixed-latency buffer in front of it re-materialises a clocked source
   # for the metadata.map / fallback chain downstream (2.x self-latency
   # inputs may not sit after metadata.map directly).
-  source = audio_to_stereo(buffer(input.http(id=id, initial_url, start=false)))
+  source = stereo(buffer(fallible=true, input.http(id=id, initial_url, start=false)))
 
   def stopped()
     "stopped" == list.hd(server.execute("#{id}.status"), default="")
@@ -222,7 +274,7 @@ def cross_http(~debug=true,~http_input_id,source)
 
   # (Liquidsoap >=2.4 removed cross()'s conservative label; the default
   # behaviour is the one this call wanted: keep pulling the source.)
-  cross(duration=cross_d,crosser,source)
+  cross(duration=cross_d, crosser, source)
 
 end
 
