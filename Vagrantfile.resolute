@@ -6,10 +6,8 @@
 # Liquidsoap 2.4 scripts added alongside it (Ubuntu ships liquidsoap 2.4.0
 # in resolute/universe - no PPA involved).
 #
-# Box situation: bento/generic have no 26.04 box yet as of 2026-12;
-# onlyoffice/base-ubuntu2604 is a published minimal Ubuntu-26.04 base for
-# VirtualBox/libvirt. Swap vm.box once bento ships one (nothing else here
-# is box-specific).
+# Box: bento/ubuntu-26.04 (chef/bento official box; onlyoffice/base-ubuntu2604
+# was the stopgap before it published - swap back if bento ever lags a release).
 #
 # Usage:
 #   VAGRANT_VAGRANTFILE=Vagrantfile.resolute vagrant up resolute
@@ -31,7 +29,7 @@ BRANCH = ENV.fetch('LIBRETIME_VAGRANT_BRANCH', 'main')
 
 Vagrant.configure('2') do |config|
   config.vm.define 'resolute' do |vm|
-    vm.vm.box = 'onlyoffice/base-ubuntu2604'
+    vm.vm.box = 'bento/ubuntu-26.04'
     vm.vm.network 'private_network', ip: VM_IP
     if ENV['WSL_DISTRO_NAME']
       if Dir.pwd.start_with?('/mnt/')
