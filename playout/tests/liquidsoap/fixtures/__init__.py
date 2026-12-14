@@ -106,4 +106,27 @@ TEST_STREAM_CONFIGS: list[Config] = [
             "system": [{"enabled": False, "kind": "alsa"}],
         }
     ),
+    make_config_with_stream(
+        outputs={
+            "icecast": [
+                {
+                    "enabled": True,
+                    "mount": "main",
+                    "source_password": "hackme",
+                    "audio": {"format": "mp3", "bitrate": 128},
+                },
+                {
+                    "enabled": True,
+                    "mount": "studio",
+                    "source_password": "hackme",
+                    "source": "program",
+                    "audio": {
+                        "format": "opus",
+                        "bitrate": 48,
+                        "channels": "mono",
+                    },
+                },
+            ],
+        }
+    ),
 ]

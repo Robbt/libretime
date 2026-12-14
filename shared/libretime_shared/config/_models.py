@@ -172,6 +172,12 @@ class IcecastOutput(BaseModel):
     admin_user: str = "admin"
     admin_password: str | None = None
 
+    # What the mount carries: "master" (what listeners hear, the default)
+    # or "program" - the scheduled world (queue + relay) BEFORE live harbor
+    # inputs, for private studio monitoring feeds that must never carry the
+    # host's own return audio.
+    source: Literal["master", "program"] = "master"
+
     audio: Annotated[
         AudioAAC | AudioMP3 | AudioOGG | AudioOpus,
         Field(discriminator="format"),
@@ -196,6 +202,8 @@ class ShoutcastOutput(BaseModel):
     source_password: str
     admin_user: str = "admin"
     admin_password: str | None = None
+
+    source: Literal["master", "program"] = "master"
 
     audio: Annotated[
         AudioAAC | AudioMP3,
@@ -257,7 +265,10 @@ AnySystemOutput = Annotated[
 
 # pylint: disable=too-few-public-methods
 class Outputs(BaseModel):
-    icecast: list[IcecastOutput] = Field([], max_length=3)
+    # Three are editable in the legacy UI; the fourth slot exists for the
+    # private program feed (source: program), which is config-file managed
+    # like every other studio-technical setting.
+    icecast: list[IcecastOutput] = Field([], max_length=4)
     shoutcast: list[ShoutcastOutput] = Field([], max_length=1)
     system: list[AnySystemOutput] = Field([], max_length=1)
 
