@@ -56,12 +56,13 @@
   Build an icecast output the output configuration.
 #}
 {%- macro output_icecast(output_id, output) -%}
+{%- set tap = "program_source" if output.source == "program" else "s" -%}
 # icecast:{{ output_id }}
 {#- Handle stereo or mono output #}
 {% if output.audio.channels == "stereo" -%}
-output_icecast_{{ output_id }}_source = s
+output_icecast_{{ output_id }}_source = {{ tap }}
 {% else -%}
-output_icecast_{{ output_id }}_source = mean(s)
+output_icecast_{{ output_id }}_source = mean({{ tap }})
 {% endif -%}
 
 {#- Add per output stream modifications. -#}
@@ -93,12 +94,13 @@ output.icecast(
   Build a shoutcast output the output configuration.
 #}
 {%- macro output_shoutcast(output_id, output) -%}
+{%- set tap = "program_source" if output.source == "program" else "s" -%}
 # shoutcast:{{ output_id }}
 {#- Handle stereo or mono output #}
 {% if output.audio.channels == "stereo" -%}
-output_shoutcast_{{ output_id }}_source = s
+output_shoutcast_{{ output_id }}_source = {{ tap }}
 {% else -%}
-output_shoutcast_{{ output_id }}_source = mean(s)
+output_shoutcast_{{ output_id }}_source = mean({{ tap }})
 {% endif -%}
 
 output.shoutcast(

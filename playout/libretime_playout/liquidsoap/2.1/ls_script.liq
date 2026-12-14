@@ -62,6 +62,12 @@ http = cross_http(http_input_id="http", http)
 output.dummy(fallible=true, http)
 stream_queue = http_fallback(http_input_id="http", http=http, default=queue)
 
+# Program source: the world as scheduled (queue + relay) BEFORE live harbor
+# inputs are mixed in. Private studio feeds (stream.outputs source=program)
+# tap this so a host returning audio through harbor never monitors her own
+# voice back; listeners keep tapping master below.
+program_source = stream_queue
+
 ignore(output.dummy(queue, fallible=true))
 
 def web_stream_set_id(value)

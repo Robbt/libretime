@@ -189,6 +189,12 @@ FIXTURE_CONFIG_JSON_SCHEMA = {
                     "default": None,
                     "title": "Admin Password",
                 },
+                "source": {
+                    "default": "master",
+                    "enum": ["master", "program"],
+                    "title": "Source",
+                    "type": "string",
+                },
                 "audio": {
                     "discriminator": {
                         "mapping": {
@@ -309,6 +315,12 @@ FIXTURE_CONFIG_JSON_SCHEMA = {
                     "anyOf": [{"type": "string"}, {"type": "null"}],
                     "default": None,
                     "title": "Admin Password",
+                },
+                "source": {
+                    "default": "master",
+                    "enum": ["master", "program"],
+                    "title": "Source",
+                    "type": "string",
                 },
                 "audio": {
                     "discriminator": {
@@ -572,3 +584,23 @@ def test_load_config_error(tmp_path: Path, raw, exception):
     with raises(exception):
         with mock.patch.dict(environ, {}):
             FixtureConfig(config_filepath)
+
+
+def test_stream_output_source_field():
+    """Private studio feeds tap the program bus: explicit source field."""
+    from pydantic import ValidationError
+
+    base = dict(mount="m", source_password="x")
+    assert IcecastOutput(**base, audio={"format": "mp3", "bitrate": 128}).source == "master"
+
+    program = IcecastOutput(
+        **base,
+        source="program",
+        audio={"format": "opus", "bitrate": 48, "channels": "mono"},
+    )
+    assert program.source == "program"
+
+    with raises(ValidationError):
+        IcecastOutput(
+            **base, source="sideways", audio={"format": "mp3", "bitrate": 128}
+        )
