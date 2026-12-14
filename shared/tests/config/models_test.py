@@ -47,9 +47,9 @@ def test_stream_config():
         "source_password": "hackme",
         "audio": {"format": "ogg", "bitrate": 256},
     }
-    assert StreamConfig(outputs={"icecast": [icecast_output] * 3})
+    assert StreamConfig(outputs={"icecast": [icecast_output] * 4})
     with pytest.raises(ValidationError):
-        StreamConfig(outputs={"icecast": [icecast_output] * 4})
+        StreamConfig(outputs={"icecast": [icecast_output] * 5})
 
     shoutcast_output = {
         "source_password": "hackme",

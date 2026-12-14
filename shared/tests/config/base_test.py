@@ -189,6 +189,12 @@ FIXTURE_CONFIG_JSON_SCHEMA = {
                     "default": None,
                     "title": "Admin Password",
                 },
+                "source": {
+                    "default": "master",
+                    "enum": ["master", "program"],
+                    "title": "Source",
+                    "type": "string",
+                },
                 "audio": {
                     "discriminator": {
                         "mapping": {
@@ -309,6 +315,12 @@ FIXTURE_CONFIG_JSON_SCHEMA = {
                     "anyOf": [{"type": "string"}, {"type": "null"}],
                     "default": None,
                     "title": "Admin Password",
+                },
+                "source": {
+                    "default": "master",
+                    "enum": ["master", "program"],
+                    "title": "Source",
+                    "type": "string",
                 },
                 "audio": {
                     "discriminator": {
