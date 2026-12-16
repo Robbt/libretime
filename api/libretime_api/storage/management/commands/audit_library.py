@@ -15,7 +15,6 @@ Exit status: 0 = library consistent, 1 = problems reported (cron-able),
 
 import json
 import os
-import sys
 from pathlib import Path
 
 from django.conf import settings
