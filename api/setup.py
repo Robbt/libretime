@@ -35,6 +35,8 @@ setup(
         "drf-spectacular>=0.22.1,<0.31",
         # Worker
         "celery>=5.7.0,<5.8",
+        # Analyzer re-queue publisher (parity with the analyzer consumer)
+        "pika>=1.0.0,<1.5",
         "mutagen>=1.45.1,<1.49",
         "requests>=2.32.2,<2.35",
     ],

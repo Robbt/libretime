@@ -1,3 +1,4 @@
+# pylint: disable=unused-argument  # storage fixture is requested for its side effects
 import json
 from datetime import timedelta
 from io import StringIO
@@ -31,8 +32,8 @@ def run_audit(*args):
     code = 0
     try:
         management.call_command("audit_library", *args, stdout=out, stderr=err)
-    except SystemExit as exit:  # problems present: non-zero for cron
-        code = exit.code
+    except SystemExit as raised:  # problems present: non-zero for cron
+        code = raised.code
     rows = [json.loads(line) for line in out.getvalue().splitlines() if line]
     summary = json.loads(err.getvalue().strip().splitlines()[-1])
     return code, rows, summary
