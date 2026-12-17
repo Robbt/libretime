@@ -8,13 +8,19 @@ an empty routing key. Parity is asserted against a golden payload built from
 that source in the tests - the same captured-fixture discipline as the
 notification publishers.
 
-Requeue safety rule (do not "fix" this): paths are derived FROM THE DATABASE
-ROW - tmp_file_path is the row's current file, import_directory its parent,
-original_filename its basename. That makes the pipeline's organise_file step
-hit its ``samefile`` fast path and return untouched: re-analyzing an
-already-imported file never moves or renames it. Deriving these from any
-other source (upload cache, filename history) reintroduces path churn and
-uuid suffixes across the library.
+Requeue safety contract: messages set ``options.skip_organize = true`` so
+the pipeline analyzes the file IN PLACE. (An earlier revision of this note
+claimed deriving paths from the database row was enough, via organise_file's
+samefile fast path - a live-stack smoke disproved it within minutes:
+organise_file builds its destination from artist/album METADATA, so a
+requeued library file re-nests and moves out from under its row. The only
+safe contract is the explicit flag; the analyzer PR that honors it is
+paired with this one. tmp_file_path/import_directory/original_filename
+still come from the row, so full_path round-trips to the same location.)
+
+NOTE: with skip_organize the payload is a deliberate SUPERSET of the legacy
+PHP message (additive options key; pydantic ignores unknown fields, so old
+analyzers keep working and the new one gets the safety contract).
 """
 
 import json
@@ -30,10 +36,10 @@ ANALYZE_EXCHANGE = "airtime-uploads"
 
 def build_analyze_message(file: File) -> dict:
     path = Path(settings.CONFIG.storage.path) / (file.filepath or "")
-    options: dict = {}
+    options: dict = {"skip_organize": True}
     library = file.library
     if library is not None:
-        options = {"analyze_cue_points": bool(library.analyze_cue_points)}
+        options["analyze_cue_points"] = bool(library.analyze_cue_points)
     return {
         "file_id": file.id,
         "tmp_file_path": str(path),
