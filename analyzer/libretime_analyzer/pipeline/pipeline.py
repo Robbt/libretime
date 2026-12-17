@@ -27,6 +27,13 @@ class PipelineStatus(int, Enum):
 
 class PipelineOptions(BaseModel):
     analyze_cue_points: bool = False
+    # Re-analyze an already-imported file in place: organise_file derives its
+    # destination from metadata (artist/album dirs under the import dir), so
+    # re-running it over an imported file re-nests and moves the file out
+    # from under the database row. Library-repair requeues set this flag;
+    # upload flows never do (absent key = False, pydantic ignores extras,
+    # so legacy PHP producers are unaffected).
+    skip_organize: bool = False
 
 
 class Pipeline:
@@ -90,12 +97,15 @@ class Pipeline:
             metadata = analyze_replaygain(audio_file_path, metadata)
             metadata = analyze_playability(audio_file_path, metadata)
 
-            metadata = organise_file(
-                audio_file_path,
-                import_directory,
-                original_filename,
-                metadata,
-            )
+            if options.skip_organize:
+                metadata["full_path"] = audio_file_path
+            else:
+                metadata = organise_file(
+                    audio_file_path,
+                    import_directory,
+                    original_filename,
+                    metadata,
+                )
 
             metadata["import_status"] = PipelineStatus.SUCCEED
 
