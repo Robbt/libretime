@@ -63,12 +63,12 @@ def test_payload_matches_legacy_php_publisher(storage):
         "tmp_file_path": str(storage / "good.mp3"),
         "import_directory": str(storage),
         "original_filename": "good.mp3",
-        "options": {"analyze_cue_points": True},
+        "options": {"skip_organize": True, "analyze_cue_points": True},
     }
-    # no track type -> options is the empty object, exactly like PHP's
-    # bare stdClass, not {"analyze_cue_points": false}
+    # no track type: analyze_cue_points stays absent (legacy only sends it
+    # with a type), while the requeue safety flag is always present
     bare = make(library=None)
-    assert not build_analyze_message(bare)["options"]  # bare stdClass parity
+    assert build_analyze_message(bare)["options"] == {"skip_organize": True}
 
 
 def test_dry_run_prints_plan_and_publishes_nothing(storage, published, tmp_path):
