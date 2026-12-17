@@ -37,6 +37,14 @@ jobs:
       context: playout
       release: bookworm
 
+  test-trixie:
+    uses: ./.github/workflows/_python-test.yml
+    with:
+      context: playout
+      # Debian 13 ships liquidsoap 2.3: the 2.3 scripts are the 2.4 family
+      # (fade envelope, harbor http transport); the distro binary --checks them.
+      release: trixie
+
   test-resolute:
     uses: ./.github/workflows/_python-test.yml
     with:
