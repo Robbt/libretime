@@ -17,6 +17,7 @@ from libretime_playout.liquidsoap.version import (
         ("Liquidsoap 1.1.0", (1, 1, 0)),
         ("Liquidsoap 1.4.4", (1, 4, 4)),
         ("Liquidsoap 2.0.0", (2, 0, 0)),
+        ("Liquidsoap 2.3.2", (2, 3, 2)),
         ("Liquidsoap 2.4.0+dev", (2, 4, 0)),
     ],
 )
@@ -28,6 +29,7 @@ def test_get_liquidsoap_version():
     liquidsoap_version_map = {
         "bookworm": (2, 1, 3),
         "noble": (2, 2, 4),
+        "trixie": (2, 3, 2),
         "resolute": (2, 4, 0),
     }
 

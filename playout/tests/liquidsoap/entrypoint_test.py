@@ -16,6 +16,7 @@ from .fixtures import TEST_STREAM_CONFIGS, make_config_with_stream
     "version",
     [
         pytest.param((2, 1, 3), id="2.1"),
+        pytest.param((2, 3, 3), id="2.3"),
         pytest.param((2, 4, 0), id="2.4"),
     ],
 )

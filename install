@@ -354,6 +354,7 @@ check_distribution()  {
   case "$ID-$VERSION_ID" in
     debian-12)    is_debian=true && distro="bookworm" ;;
     ubuntu-24.04) is_ubuntu=true && distro="noble" ;;
+    debian-13)    is_debian=true && distro="trixie" ;;
     ubuntu-26.04) is_ubuntu=true && distro="resolute" ;;
     *)
       error "could not determine supported distribution '$ID-$VERSION_ID'
