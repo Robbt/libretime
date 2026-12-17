@@ -53,7 +53,7 @@ def track_fade_envelope(~id, s)
     if in_gain < out_gain then in_gain else out_gain end
   end
 
-  amplify(id=id, override=null, gain, s)
+  amplify(id=id, override=null(), gain, s)
 end
 
 def notify(m)
@@ -156,13 +156,12 @@ def make_ouput_on_connect_handler(stream)
 end
 
 def make_ouput_on_error_handler(stream)
-  # Liquidsoap >=2.4: on_error receives (labeled restart_in, error) and
-  # schedules the retry itself via restart_in(delay); returning a float is
-  # the pre-2.4 protocol. Error payloads are records now: message lives on
-  # error.methods(err).
-  def on_error(~restart_in, err)
-    gateway("stream '#{stream}' '#{boot_timestamp}' --error='#{error.methods(err).message}'")
-    restart_in(5.)
+  # Liquidsoap 2.3: on_error receives the message directly and the returned
+  # float IS the retry delay (pre-2.4 protocol; the restart_in/error.methods
+  # API is 2.4-only - error.methods does not typecheck on 2.3.2).
+  def on_error(msg)
+    gateway("stream '#{stream}' '#{boot_timestamp}' --error='#{msg}'")
+    5.
   end
   on_error
 end

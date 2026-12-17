@@ -41,6 +41,44 @@
   
   '''
 # ---
+# name: test_generate_entrypoint[stream_config0-2.3]
+  '''
+  # THIS FILE IS AUTO GENERATED. PLEASE DO NOT EDIT!
+  ###########################################################
+  # The ignore() lines are to squash unused variable warnings
+  
+  # 2.3.3
+  
+  # Inputs
+  input_main_mount = "main"
+  input_main_port = 8001
+  input_show_mount = "show"
+  input_show_port = 8002
+  
+  # Settings
+  settings.log.file.path.set("/var/log/radio.log")
+  
+  settings.server.telnet.set(true)
+  settings.server.telnet.bind_addr.set("127.0.0.1")
+  settings.server.telnet.port.set(1234)
+  
+  settings.harbor.bind_addrs.set(["0.0.0.0"])
+  
+  harbor_transport = http.transport.unix
+  station_name = interactive.string("station_name", "LibreTime")
+  
+  message_offline = interactive.string("message_offline", "LibreTime - offline")
+  message_format = interactive.string("message_format", "0")
+  input_fade_transition = interactive.float("input_fade_transition", 0.0)
+  
+  %include "/fake/2.3/ls_script.liq"
+  
+  
+  
+  gateway("started")
+  
+  '''
+# ---
 # name: test_generate_entrypoint[stream_config0-2.4]
   '''
   # THIS FILE IS AUTO GENERATED. PLEASE DO NOT EDIT!
@@ -129,6 +167,47 @@
   
   '''
 # ---
+# name: test_generate_entrypoint[stream_config1-2.3]
+  '''
+  # THIS FILE IS AUTO GENERATED. PLEASE DO NOT EDIT!
+  ###########################################################
+  # The ignore() lines are to squash unused variable warnings
+  
+  # 2.3.3
+  
+  # Inputs
+  input_main_mount = "main"
+  input_main_port = 8001
+  input_show_mount = "show"
+  input_show_port = 8002
+  
+  # Settings
+  settings.log.file.path.set("/var/log/radio.log")
+  
+  settings.server.telnet.set(true)
+  settings.server.telnet.bind_addr.set("127.0.0.1")
+  settings.server.telnet.port.set(1234)
+  
+  settings.harbor.bind_addrs.set(["0.0.0.0"])
+  
+  harbor_transport = http.transport.ssl(
+    certificate="/fake/ssl.cert",
+    key="/fake/ssl.key"
+  )
+  station_name = interactive.string("station_name", "LibreTime")
+  
+  message_offline = interactive.string("message_offline", "LibreTime - offline")
+  message_format = interactive.string("message_format", "0")
+  input_fade_transition = interactive.float("input_fade_transition", 0.0)
+  
+  %include "/fake/2.3/ls_script.liq"
+  
+  
+  
+  gateway("started")
+  
+  '''
+# ---
 # name: test_generate_entrypoint[stream_config1-2.4]
   '''
   # THIS FILE IS AUTO GENERATED. PLEASE DO NOT EDIT!
@@ -210,6 +289,69 @@
   auto_transition = true
   
   %include "/fake/2.1/ls_script.liq"
+  
+  # icecast:1
+  output_icecast_1_source = s
+  # Disable ogg metadata
+  output_icecast_1_source = add(normalize=false, [amplify(0.00001, noise()), output_icecast_1_source])
+  output.icecast(
+    id="icecast:1",
+    host="localhost",
+    port=8000,
+    mount="main",
+    user="source",
+    password="hackme",
+    fallible = true,
+    name="LibreTime!",
+    description="LibreTime Radio! Stream #1",
+    genre="various",
+    url="https://libretime.org",
+    on_connect=make_ouput_on_connect_handler("1"),
+    on_error=make_ouput_on_error_handler("1"),
+    %ogg(%vorbis(
+      quality=0.8,
+      channels=2
+    )),
+    output_icecast_1_source,
+  )
+  
+  
+  
+  gateway("started")
+  
+  '''
+# ---
+# name: test_generate_entrypoint[stream_config2-2.3]
+  '''
+  # THIS FILE IS AUTO GENERATED. PLEASE DO NOT EDIT!
+  ###########################################################
+  # The ignore() lines are to squash unused variable warnings
+  
+  # 2.3.3
+  
+  # Inputs
+  input_main_mount = "main"
+  input_main_port = 8001
+  input_show_mount = "show"
+  input_show_port = 8002
+  
+  # Settings
+  settings.log.file.path.set("/var/log/radio.log")
+  
+  settings.server.telnet.set(true)
+  settings.server.telnet.bind_addr.set("127.0.0.1")
+  settings.server.telnet.port.set(1234)
+  
+  settings.harbor.bind_addrs.set(["0.0.0.0"])
+  
+  harbor_transport = http.transport.unix
+  station_name = interactive.string("station_name", "LibreTime")
+  
+  message_offline = interactive.string("message_offline", "LibreTime - offline")
+  message_format = interactive.string("message_format", "0")
+  input_fade_transition = interactive.float("input_fade_transition", 0.0)
+  
+  %include "/fake/2.3/ls_script.liq"
   
   # icecast:1
   output_icecast_1_source = s
@@ -373,6 +515,65 @@
   
   '''
 # ---
+# name: test_generate_entrypoint[stream_config3-2.3]
+  '''
+  # THIS FILE IS AUTO GENERATED. PLEASE DO NOT EDIT!
+  ###########################################################
+  # The ignore() lines are to squash unused variable warnings
+  
+  # 2.3.3
+  
+  # Inputs
+  input_main_mount = "main"
+  input_main_port = 8001
+  input_show_mount = "show"
+  input_show_port = 8002
+  
+  # Settings
+  settings.log.file.path.set("/var/log/radio.log")
+  
+  settings.server.telnet.set(true)
+  settings.server.telnet.bind_addr.set("127.0.0.1")
+  settings.server.telnet.port.set(1234)
+  
+  settings.harbor.bind_addrs.set(["0.0.0.0"])
+  
+  harbor_transport = http.transport.unix
+  station_name = interactive.string("station_name", "LibreTime")
+  
+  message_offline = interactive.string("message_offline", "LibreTime - offline")
+  message_format = interactive.string("message_format", "0")
+  input_fade_transition = interactive.float("input_fade_transition", 0.0)
+  
+  %include "/fake/2.3/ls_script.liq"
+  
+  # shoutcast:1
+  output_shoutcast_1_source = s
+  output.shoutcast(
+    id="shoutcast:1",
+    host="localhost",
+    port=8000,
+    user="source",
+    password="hackme",
+    fallible = true,
+    name="",
+    genre="various",
+    url="https://libretime.org",
+    on_connect=make_ouput_on_connect_handler("1"),
+    on_error=make_ouput_on_error_handler("1"),
+    %mp3(
+      bitrate=256,
+      stereo=true
+    ),
+    output_shoutcast_1_source,
+  )
+  
+  
+  
+  gateway("started")
+  
+  '''
+# ---
 # name: test_generate_entrypoint[stream_config3-2.4]
   '''
   # THIS FILE IS AUTO GENERATED. PLEASE DO NOT EDIT!
@@ -472,6 +673,90 @@
   auto_transition = true
   
   %include "/fake/2.1/ls_script.liq"
+  
+  # icecast:1
+  output_icecast_1_source = s
+  # Disable ogg metadata
+  output_icecast_1_source = add(normalize=false, [amplify(0.00001, noise()), output_icecast_1_source])
+  output.icecast(
+    id="icecast:1",
+    host="localhost",
+    port=8000,
+    mount="main",
+    user="source",
+    password="hackme",
+    fallible = true,
+    name="",
+    description="",
+    genre="",
+    url="",
+    on_connect=make_ouput_on_connect_handler("1"),
+    on_error=make_ouput_on_error_handler("1"),
+    %ogg(%vorbis(
+      quality=0.8,
+      channels=2
+    )),
+    output_icecast_1_source,
+  )
+  
+  # shoutcast:2
+  output_shoutcast_2_source = s
+  output.shoutcast(
+    id="shoutcast:2",
+    host="localhost",
+    port=8000,
+    user="source",
+    password="hackme",
+    fallible = true,
+    name="",
+    genre="",
+    url="",
+    on_connect=make_ouput_on_connect_handler("2"),
+    on_error=make_ouput_on_error_handler("2"),
+    %mp3(
+      bitrate=256,
+      stereo=true
+    ),
+    output_shoutcast_2_source,
+  )
+  
+  
+  
+  gateway("started")
+  
+  '''
+# ---
+# name: test_generate_entrypoint[stream_config4-2.3]
+  '''
+  # THIS FILE IS AUTO GENERATED. PLEASE DO NOT EDIT!
+  ###########################################################
+  # The ignore() lines are to squash unused variable warnings
+  
+  # 2.3.3
+  
+  # Inputs
+  input_main_mount = "main"
+  input_main_port = 8001
+  input_show_mount = "show"
+  input_show_port = 8002
+  
+  # Settings
+  settings.log.file.path.set("/var/log/radio.log")
+  
+  settings.server.telnet.set(true)
+  settings.server.telnet.bind_addr.set("127.0.0.1")
+  settings.server.telnet.port.set(1234)
+  
+  settings.harbor.bind_addrs.set(["0.0.0.0"])
+  
+  harbor_transport = http.transport.unix
+  station_name = interactive.string("station_name", "LibreTime")
+  
+  message_offline = interactive.string("message_offline", "LibreTime - offline")
+  message_format = interactive.string("message_format", "0")
+  input_fade_transition = interactive.float("input_fade_transition", 0.0)
+  
+  %include "/fake/2.3/ls_script.liq"
   
   # icecast:1
   output_icecast_1_source = s
@@ -667,6 +952,55 @@
   
   '''
 # ---
+# name: test_generate_entrypoint[stream_config5-2.3]
+  '''
+  # THIS FILE IS AUTO GENERATED. PLEASE DO NOT EDIT!
+  ###########################################################
+  # The ignore() lines are to squash unused variable warnings
+  
+  # 2.3.3
+  
+  # Inputs
+  input_main_mount = "main"
+  input_main_port = 8001
+  input_show_mount = "show"
+  input_show_port = 8002
+  
+  # Settings
+  settings.log.file.path.set("/var/log/radio.log")
+  
+  settings.server.telnet.set(true)
+  settings.server.telnet.bind_addr.set("127.0.0.1")
+  settings.server.telnet.port.set(1234)
+  
+  settings.harbor.bind_addrs.set(["0.0.0.0"])
+  
+  harbor_transport = http.transport.unix
+  station_name = interactive.string("station_name", "LibreTime")
+  
+  message_offline = interactive.string("message_offline", "LibreTime - offline")
+  message_format = interactive.string("message_format", "0")
+  input_fade_transition = interactive.float("input_fade_transition", 0.0)
+  
+  %include "/fake/2.3/ls_script.liq"
+  
+  # pulseaudio:1
+  %ifndef output.pulseaudio
+  log("output.pulseaudio is not defined!")
+  %endif
+  %ifdef output.pulseaudio
+  output.pulseaudio(
+    id="pulseaudio:1",
+    s
+  )
+  %endif
+  
+  
+  
+  gateway("started")
+  
+  '''
+# ---
 # name: test_generate_entrypoint[stream_config5-2.4]
   '''
   # THIS FILE IS AUTO GENERATED. PLEASE DO NOT EDIT!
@@ -756,6 +1090,56 @@
   auto_transition = true
   
   %include "/fake/2.1/ls_script.liq"
+  
+  # pulseaudio:1
+  %ifndef output.pulseaudio
+  log("output.pulseaudio is not defined!")
+  %endif
+  %ifdef output.pulseaudio
+  output.pulseaudio(
+    id="pulseaudio:1",
+    device="alsa_output.pci-0000_00_sink",
+    s
+  )
+  %endif
+  
+  
+  
+  gateway("started")
+  
+  '''
+# ---
+# name: test_generate_entrypoint[stream_config6-2.3]
+  '''
+  # THIS FILE IS AUTO GENERATED. PLEASE DO NOT EDIT!
+  ###########################################################
+  # The ignore() lines are to squash unused variable warnings
+  
+  # 2.3.3
+  
+  # Inputs
+  input_main_mount = "main"
+  input_main_port = 8001
+  input_show_mount = "show"
+  input_show_port = 8002
+  
+  # Settings
+  settings.log.file.path.set("/var/log/radio.log")
+  
+  settings.server.telnet.set(true)
+  settings.server.telnet.bind_addr.set("127.0.0.1")
+  settings.server.telnet.port.set(1234)
+  
+  settings.harbor.bind_addrs.set(["0.0.0.0"])
+  
+  harbor_transport = http.transport.unix
+  station_name = interactive.string("station_name", "LibreTime")
+  
+  message_offline = interactive.string("message_offline", "LibreTime - offline")
+  message_format = interactive.string("message_format", "0")
+  input_fade_transition = interactive.float("input_fade_transition", 0.0)
+  
+  %include "/fake/2.3/ls_script.liq"
   
   # pulseaudio:1
   %ifndef output.pulseaudio
@@ -865,6 +1249,44 @@
   auto_transition = true
   
   %include "/fake/2.1/ls_script.liq"
+  
+  
+  
+  gateway("started")
+  
+  '''
+# ---
+# name: test_generate_entrypoint[stream_config7-2.3]
+  '''
+  # THIS FILE IS AUTO GENERATED. PLEASE DO NOT EDIT!
+  ###########################################################
+  # The ignore() lines are to squash unused variable warnings
+  
+  # 2.3.3
+  
+  # Inputs
+  input_main_mount = "main"
+  input_main_port = 8001
+  input_show_mount = "show"
+  input_show_port = 8002
+  
+  # Settings
+  settings.log.file.path.set("/var/log/radio.log")
+  
+  settings.server.telnet.set(true)
+  settings.server.telnet.bind_addr.set("127.0.0.1")
+  settings.server.telnet.port.set(1234)
+  
+  settings.harbor.bind_addrs.set(["0.0.0.0"])
+  
+  harbor_transport = http.transport.unix
+  station_name = interactive.string("station_name", "LibreTime")
+  
+  message_offline = interactive.string("message_offline", "LibreTime - offline")
+  message_format = interactive.string("message_format", "0")
+  input_fade_transition = interactive.float("input_fade_transition", 0.0)
+  
+  %include "/fake/2.3/ls_script.liq"
   
   
   
