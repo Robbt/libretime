@@ -16,6 +16,7 @@ from .events import (
     datetime_to_event_key,
     event_isoparse,
 )
+from .stream_playlist import resolve_stream_url
 
 
 def insert_event(events: Events, event_key: str, event: AnyEvent) -> None:
@@ -85,6 +86,9 @@ def get_schedule(api_client: ApiClient) -> Events:
 
         elif item["stream"]:
             webstream = api_client.get_webstream(item["stream"]).json()
+            # Users paste .m3u/.pls wrappers; the engine relays raw audio
+            # only, so the event carries a resolved stream URL (#2938).
+            webstream["url"] = resolve_stream_url(webstream["url"])
             generate_webstream_events(events, item, webstream, show)
 
     return dict(sorted(events.items()))

@@ -668,3 +668,69 @@ def test_get_schedule(schedule, requests_mock, api_client: ApiClient):
             file_ready=False,
         ),
     }
+
+
+def test_get_schedule_resolves_playlist_webstream(requests_mock, api_client: ApiClient):
+    """A webstream stored as an .m3u wrapper must reach the engine as the
+    real stream URL (input.http cannot parse playlists - #2938)."""
+    base_url = api_client.base_url
+    requests_mock.get(
+        f"{base_url}/api/v2/stream/preferences",
+        json={
+            "input_fade_transition": 2.0,
+            "message_format": 0,
+            "message_offline": "",
+            "replay_gain_enabled": True,
+            "replay_gain_offset": -3.5,
+        },
+    )
+    requests_mock.get(
+        f"{base_url}/api/v2/schedule",
+        json=[
+            {
+                "id": 9,
+                "starts_at": "2022-09-05T12:00:00Z",
+                "ends_at": "2022-09-05T13:00:00Z",
+                "instance": 4,
+                "file": None,
+                "stream": 1,
+            }
+        ],
+    )
+    requests_mock.get(
+        f"{base_url}/api/v2/show-instances",
+        json=[],
+    )
+    requests_mock.get(
+        f"{base_url}/api/v2/show-instances/4",
+        json={
+            "id": 4,
+            "show": 3,
+            "starts_at": "2022-09-05T11:00:00Z",
+            "ends_at": "2022-09-05T14:00:00Z",
+        },
+    )
+    requests_mock.get(f"{base_url}/api/v2/shows/3", json=SHOW_3)
+    requests_mock.get(
+        f"{base_url}/api/v2/webstreams/1",
+        json={"id": 1, "url": "http://relay.example/te_hiku_fm.m3u"},
+    )
+    requests_mock.get(
+        "http://relay.example/te_hiku_fm.m3u",
+        text="#EXTM3U\nhttp://cdn.example/real_stream.mp3\n",
+        headers={"Content-Type": "audio/x-mpegurl"},
+    )
+
+    events = get_schedule(api_client)
+
+    stream_events = [
+        event
+        for event in events.values()
+        if getattr(event, "type", None)
+        in (
+            EventKind.WEB_STREAM_BUFFER_START,
+            EventKind.WEB_STREAM_OUTPUT_START,
+        )
+    ]
+    assert stream_events, "no webstream events generated"
+    assert all(e.uri == "http://cdn.example/real_stream.mp3" for e in stream_events)
