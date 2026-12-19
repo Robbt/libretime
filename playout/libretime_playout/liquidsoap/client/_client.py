@@ -171,6 +171,7 @@ class LiquidsoapClient:
         message_format: MessageFormatKind | int | None = None,
         message_offline: str | None = None,
         input_fade_transition: float | None = None,
+        program_monitor: bool | None = None,
     ) -> None:
         with self._lock, self.conn:
             if station_name is not None:
@@ -185,3 +186,9 @@ class LiquidsoapClient:
                 self._set_var("message_offline", self._quote(message_offline))
             if input_fade_transition is not None:
                 self._set_var("input_fade_transition", input_fade_transition)
+            if program_monitor is not None:
+                # The gate is a ref captured at build time — var.set would
+                # replace the binding without touching what the switch
+                # reads. The registered command mutates the live ref.
+                self.conn.write(f"program_monitor.{'on' if program_monitor else 'off'}")
+                self.conn.read()  # Flush

@@ -1139,6 +1139,45 @@ class Application_Model_Preference
     {
         return self::getValue('auto_switch');
     }
+
+    public static function SetProgramMonitorEnabled($value): void
+    {
+        self::setValue('program_monitor_enabled', $value ? '1' : '0', false);
+    }
+
+    public static function GetProgramMonitorEnabled()
+    {
+        return self::getValue('program_monitor_enabled') == '1';
+    }
+
+    public static function SetProgramMonitorPassword($value): void
+    {
+        if (empty($value)) {
+            $value = bin2hex(random_bytes(12));
+        }
+        self::setValue('program_monitor_password', $value, false);
+    }
+
+    public static function GetProgramMonitorPassword()
+    {
+        return self::getValue('program_monitor_password');
+    }
+
+    public static function GetProgramMonitorURL()
+    {
+        // The program monitor rides the primary icecast target, on /program
+        $host = Config::get('general.public_url_raw')->getHost();
+        $port = 8000;
+        $outputs = Config::get('stream.outputs.icecast') ?? [];
+        foreach ($outputs as $output) {
+            if (!empty($output['enabled'])) {
+                $port = intval($output['port'] ?? 8000);
+                break;
+            }
+        }
+
+        return "http://{$host}:{$port}/program";
+    }
     // User specific preferences end
 
     public static function ShouldShowPopUp()

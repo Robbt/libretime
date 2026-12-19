@@ -84,6 +84,9 @@ class PypoFetch(Thread):
             elif command == "update_station_name":
                 logger.info("Updating station name...")
                 self.update_liquidsoap_station_name(message["station_name"])
+            elif command == "set_program_monitor":
+                logger.info("Updating program monitor...")
+                self.update_liquidsoap_program_monitor(message["enabled"])
             elif command == "update_transition_fade":
                 logger.info("Updating transition_fade...")
                 self.update_liquidsoap_transition_fade(message["transition_fade"])
@@ -174,6 +177,14 @@ class PypoFetch(Thread):
     def update_liquidsoap_transition_fade(self, fade: float) -> None:
         try:
             self.liq_client.settings_update(input_fade_transition=fade)
+        except OSError as exception:
+            logger.exception(exception)
+
+    def update_liquidsoap_program_monitor(self, enabled: Any) -> None:
+        try:
+            if isinstance(enabled, str):
+                enabled = enabled.lower() in ("1", "true", "on")
+            self.liq_client.settings_update(program_monitor=bool(enabled))
         except OSError as exception:
             logger.exception(exception)
 

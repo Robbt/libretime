@@ -146,6 +146,12 @@ s = switch(id="switch:blank+schedule",
             [({!schedule_streaming}, queue), ({true}, default)]
     )
 
+# Program source: the world as scheduled (files + webstreams) BEFORE live
+# harbor inputs are mixed in. The program monitor output taps this, so a
+# host monitoring the feed never hears her own return audio; listeners
+# keep tapping the master above.
+program_source = s
+
 s = if input_show_port != 0 and input_show_mount != "" then
     input_show_source =
         audio_to_stereo(

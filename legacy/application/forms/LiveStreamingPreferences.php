@@ -53,6 +53,26 @@ class Application_Form_LiveStreamingPreferences extends Zend_Form_SubForm
             ->setFilters(['StringTrim']);
         $this->addElement($master_password);
 
+        // Program monitor: private listen feed of the scheduled programme
+        $program_monitor_enabled = new Zend_Form_Element_Checkbox('program_monitor_enabled');
+        $program_monitor_enabled->setLabel(_('Program Monitor:'))
+            ->setValue(Application_Model_Preference::GetProgramMonitorEnabled());
+        $this->addElement($program_monitor_enabled);
+
+        $program_monitor_password = new Zend_Form_Element_Text('program_monitor_password');
+        $program_monitor_password->setAttrib('autocomplete', 'off')
+            ->setAllowEmpty(true)
+            ->setLabel(_('Program Monitor Password:'))
+            ->setFilters(['StringTrim'])
+            ->setValue(Application_Model_Preference::GetProgramMonitorPassword());
+        $this->addElement($program_monitor_password);
+
+        $program_monitor_url = new Zend_Form_Element_Text('program_monitor_url');
+        $program_monitor_url->setLabel(_('Program Monitor URL:'))
+            ->setAttrib('readonly', true)
+            ->setValue(Application_Model_Preference::GetProgramMonitorURL());
+        $this->addElement($program_monitor_url);
+
         // Master source connection url parameters
         $masterSourceHost = new Zend_Form_Element_Text('master_source_host');
         $masterSourceHost

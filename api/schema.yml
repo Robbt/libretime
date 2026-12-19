@@ -7257,10 +7257,14 @@ components:
           type: number
           format: double
           readOnly: true
+        program_monitor_enabled:
+          type: boolean
+          readOnly: true
       required:
         - input_fade_transition
         - message_format
         - message_offline
+        - program_monitor_enabled
         - replay_gain_enabled
         - replay_gain_offset
     StreamState:

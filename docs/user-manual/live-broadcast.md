@@ -76,3 +76,58 @@ slot. If you choose to stop streaming before it's over click the white square
 **Stop** button to disconnect. Then go to the LibreTime page and if the Show
 Source didn't automatically disconnect you can click it to the right and it
 should turn gray.
+
+## Hearing the show without hearing yourself: the Program Monitor
+
+When you broadcast live into your show, everything you send goes straight to
+your listeners. That raises one question you cannot answer from the main
+stream: *is the show still playing behind me?* Listening to the public stream
+while on air only plays your own voice back at you, seconds late.
+
+The **Program Monitor** is a second, private listen stream for exactly this.
+It carries the scheduled programme — playlists, blocks, scheduled web streams —
+**before** live inputs are mixed in. Open it in a second browser tab, or point
+a media player at it, and you hear what the station's automation is doing.
+You never hear yourself in it. If you go silent, the monitor keeps playing
+the schedule, so you know your feed — not the station — is the quiet one.
+
+Turn it on under **Settings → Streams → Program Monitor**:
+
+- **Program Monitor** — enables the private feed. Takes effect within
+  seconds: enabling mounts the feed, disabling takes it down again, with no
+  restart of the station.
+- **Program Monitor Password** — a shared secret for the feed. LibreTime
+  generates one the first time you save with the monitor enabled; set your
+  own if you prefer. Anyone who knows the listen URL and this password can
+  hear the feed, so share it with your hosts, not your listeners. To have
+  Icecast enforce it, see the note below.
+- **Program Monitor URL** — where the feed lives. The feed is announced to
+  nothing: it is never published to directory services, and a ready-to-enable
+  server-side mount block (see below) also hides it from the server's own
+  index page and can require the password.
+
+Typical host setup: your broadcasting software streams **into** LibreTime on
+the Show Source credentials; the Program Monitor plays **out** in your
+headphones, alongside your microphone. That is the same "mix-minus" arrangement
+broadcast studios use on a hardware mixer — one bus for the programme, one for
+the host, never your own voice coming back at you.
+
+Because the monitor never contains live inputs, toggling the Show or Master
+source does not disturb it. Listeners are unaffected in every case: they keep
+receiving the normal stream, with your live show exactly as before.
+
+!!! note "Enforcing the listen password in Icecast (optional)"
+    The monitor mounts at `/program` and advertises itself to nothing, which
+    for most stations is enough. The packaged Icecast configuration ships a
+    commented block for this mount (uncomment to enable, then restart
+    Icecast) which together:
+
+    1. hide it from the server's index page, and
+    2. require the password from every listener, via Icecast's standard
+       htpasswd mechanism — one command creates the file, using the monitor
+       password from the settings page:
+       `htpasswd -c /etc/icecast2/program.passwd program`
+
+    With it enabled, a browser will prompt for the monitor password before
+    playing; media players take it in the URL
+    (`http://program:PASSWORD@host:8000/program`).

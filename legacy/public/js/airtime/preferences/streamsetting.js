@@ -299,6 +299,29 @@ function setupEventListeners() {
     },
   });
 
+$("#program_monitor_help").qtip({
+    content: {
+      text: $.i18n._(
+        "Adds a private listen stream of the scheduled programme (music and webstreams, without live inputs) at the URL below, so broadcasting hosts can hear the show behind them. Enable/disable takes effect within seconds; share the URL and password with your hosts, not your listeners.",
+      ),
+    },
+    hide: {
+      delay: 500,
+      fixed: true,
+    },
+    style: {
+      border: {
+        width: 0,
+        radius: 4,
+      },
+      classes: "ui-tooltip-dark ui-tooltip-rounded",
+    },
+    position: {
+      my: "left bottom",
+      at: "right center",
+    },
+  });
+
   $(".stream_username_help_icon").qtip({
     content: {
       text: $.i18n._(

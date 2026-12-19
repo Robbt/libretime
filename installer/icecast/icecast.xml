@@ -127,6 +127,21 @@
          like alternative usernames or passwords
     -->
 
+    <!-- LibreTime program monitor (Settings > Streams > Program Monitor).
+         Hidden from listings by default (published privately by LibreTime);
+         enable this block to also require the monitor password, using a
+         one-user htpasswd file:
+           htpasswd -c /etc/icecast2/program.passwd program
+
+    <mount type="normal">
+        <mount-name>/program</mount-name>
+        <hidden>1</hidden>
+        <authentication type="htpasswd">
+            <option name="filename" value="/etc/icecast2/program.passwd"/>
+        </authentication>
+    </mount>
+    -->
+
     <!-- Default settings for all mounts that don't have a specific <mount type="normal">.
     -->
     <!--

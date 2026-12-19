@@ -242,6 +242,17 @@ class PreferenceController extends Zend_Controller_Action
         Application_Model_Preference::SetDefaultTransitionFade($values['transition_fade']);
         Application_Model_Preference::SetAutoTransition($values['auto_transition']);
         Application_Model_Preference::SetAutoSwitch($values['auto_switch']);
+        $monitor_before = Application_Model_Preference::GetProgramMonitorEnabled();
+        $monitor_now = !empty($values['program_monitor_enabled']);
+        Application_Model_Preference::SetProgramMonitorEnabled($monitor_now);
+        if ($monitor_now) {
+            Application_Model_Preference::SetProgramMonitorPassword($values['program_monitor_password'] ?? '');
+        }
+        if ($monitor_before !== $monitor_now) {
+            Application_Model_RabbitMq::SendMessageToPypo('set_program_monitor', [
+                'enabled' => $monitor_now ? 'true' : 'false',
+            ]);
+        }
     }
 
     public function serverBrowseAction(): void

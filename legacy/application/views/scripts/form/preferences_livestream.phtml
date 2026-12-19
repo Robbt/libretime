@@ -28,6 +28,17 @@
             <?php echo $this->element->getElement("show_source_host")->render() ?>
             <?php echo $this->element->getElement("show_source_port")->render() ?>
             <?php echo $this->element->getElement("show_source_mount")->render() ?>
+
+        <fieldset class="padded stream-setting-global" style="margin-top: 15px">
+            <legend><?php echo _("Program Monitor") ?></legend>
+            <p class="input-settings-inline-p">
+                <?php echo _("A private listen feed of the scheduled programme (music and webstreams) that excludes live show inputs, so broadcasting hosts never hear their own audio delayed. Listeners keep receiving the main stream.") ?>
+            </p>
+            <?php echo $this->element->getElement("program_monitor_enabled")->render() ?>
+            <span class="icecast_metadata_help_icon" id="program_monitor_help"></span>
+            <?php echo $this->element->getElement("program_monitor_password")->render() ?>
+            <?php echo $this->element->getElement("program_monitor_url")->render() ?>
+        </fieldset>
         </fieldset>
     </dl>
 </fieldset>

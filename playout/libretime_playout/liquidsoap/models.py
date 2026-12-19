@@ -19,6 +19,7 @@ class StreamPreferences(BaseModel):
     message_offline: str
     replay_gain_enabled: bool
     replay_gain_offset: float
+    program_monitor_enabled: bool = False
 
 
 class StreamState(BaseModel):

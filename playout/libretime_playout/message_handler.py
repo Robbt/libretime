@@ -60,6 +60,7 @@ class MessageHandler(ConsumerMixin):
                 "switch_source",
                 "update_transition_fade",
                 "disconnect_source",
+                "set_program_monitor",
             ):
                 self.fetch_queue.put(payload)
             else:

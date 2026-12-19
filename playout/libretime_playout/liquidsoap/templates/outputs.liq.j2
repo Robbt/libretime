@@ -44,20 +44,23 @@
 {#-
   Build an icecast output the output configuration.
 #}
-{%- macro output_icecast(output_id, output) -%}
+{%- macro output_icecast(output_id, output, tap="s", notify=true, public=true, keep_fallible=false) -%}
 # icecast:{{ output_id }}
 {#- Handle stereo or mono output #}
 {% if output.audio.channels == "stereo" -%}
-output_icecast_{{ output_id }}_source = s
+output_icecast_{{ output_id }}_source = {{ tap }}
 {% else -%}
-output_icecast_{{ output_id }}_source = mean(s)
+output_icecast_{{ output_id }}_source = mean({{ tap }})
 {% endif -%}
 
 {#- Add per output stream modifications. -#}
-{% if output.audio.format == "ogg" and not output.audio.enable_metadata -%}
+{% if output.audio.format == "ogg" and not output.audio.enable_metadata and not keep_fallible -%}
 # Disable ogg metadata
 output_icecast_{{ output_id }}_source = add(normalize=false, [amplify(0.00001, noise()), output_icecast_{{ output_id }}_source])
 {% endif -%}
+{#- keep_fallible: gated outputs must stay fallible end to end — mixing
+    continuous noise in for metadata continuity would make the mount
+    unkillable: an infallible source never lets a closed gate dismount. -#}
 
 output.icecast(
   id="icecast:{{ output_id }}",
@@ -67,13 +70,15 @@ output.icecast(
   user={{ output.source_user | quote }},
   password={{ output.source_password | quote }},
   fallible = true,
+{%- if not public %}
+  public=false,{% endif %}
   name={{ (output.name or '') | quote }},
   description={{ (output.description or '') | quote }},
   genre={{ (output.genre or '') | quote }},
   url={{ (output.website or '') | quote }},
-  on_connect=make_ouput_on_connect_handler("{{ output_id }}"),
+{% if notify %}  on_connect=make_ouput_on_connect_handler("{{ output_id }}"),
   on_error=make_ouput_on_error_handler("{{ output_id }}"),
-  {{ icecast_encoder(output.audio) | indent(width=2) }},
+{% endif %}  {{ icecast_encoder(output.audio) | indent(width=2) }},
   output_icecast_{{ output_id }}_source,
 )
 {%- endmacro -%}
@@ -168,3 +173,66 @@ output.{{ output.kind.value }}(
 
 {% endif -%}
 {% endfor -%}
+
+{%- set donor = config.stream.outputs.icecast | selectattr("enabled") | first -%}
+{%- if donor %}
+# Program monitor: private listen feed of the scheduled programme
+# (queue + webstreams, before live inputs). The gate is live: playout flips
+# program_monitor_enabled over telnet the moment the setting is saved, so
+# toggling in the UI mounts/dismounts /program without a playout restart.
+# Live gate: playout flips this over telnet (program_monitor.on / .off)
+# the moment the setting is saved; the add_timeout hop makes the switch
+# notice the change on the streaming clock, mounting/dismounting /program
+# within seconds, no restart. Initial state comes from preferences.
+program_monitor_enabled = ref({{ "true" if preferences.program_monitor_enabled else "false" }})
+# Own buffered tap on the programme: the branch must be skippable on its
+# own (skip above), and cutting a track the master outputs also consume
+# would gap the on-air audio — the copy makes the monitor independent.
+program_monitor_tap = buffer(id="buffer:program-monitor-tap", buffer=0.5, max=3.,
+  program_source)
+program_monitor_on_air = switch(id="switch:program-monitor", track_sensitive=false,
+  [({!program_monitor_enabled}, program_monitor_tap)])
+# The switch only leaves its branch at track boundaries, and a quiet
+# station's blank+noise track never ends: the buffer turns the gate state
+# into readiness (it starves within seconds of a closed gate), so the
+# fallible output stops — and the mount dismounts — whatever the programme
+# is doing. It also re-buffers on reopen, at the cost of a second or two
+# of cue latency, which a mixer aux can live with.
+program_monitor_buffer = buffer(id="buffer:program-monitor", buffer=0.5, max=2.,
+  fallible=true, program_monitor_on_air)
+server.register(namespace="program_monitor",
+    description="Enable the program monitor feed.",
+    usage="program_monitor.on",
+    "on",
+    fun (_) -> begin
+        program_monitor_enabled := true
+        ignore(add_timeout(0.2, { program_monitor_enabled := true; -1. }))
+        "Done"
+    end)
+server.register(namespace="program_monitor",
+    description="Disable the program monitor feed.",
+    usage="program_monitor.off",
+    "off",
+    fun (_) -> begin
+        program_monitor_enabled := false
+        # A switch only leaves its branch at a track boundary, and a quiet
+        # station's blank+noise track never ends: skip manufactures the
+        # boundary, the starved buffer turns the closed gate into down
+        # readiness, and the fallible output hangs up the mount.
+        ignore(source.skip(program_monitor_on_air))
+        ignore(add_timeout(0.2, { program_monitor_enabled := false; -1. }))
+        "Done"
+    end)
+{{ output_icecast("monitor", {
+  "host": donor.host,
+  "port": donor.port,
+  "mount": "program",
+  "source_user": donor.source_user,
+  "source_password": donor.source_password,
+  "name": "Program monitor",
+  "description": "Private programme feed",
+  "genre": donor.genre,
+  "website": donor.website,
+  "audio": donor.audio,
+}, tap="program_monitor_buffer", notify=false, public=false, keep_fallible=true) }}
+{%- endif -%}
