@@ -133,10 +133,22 @@ def update_source_status(sourcename, status) =
     gateway("live '#{sourcename}' '#{status}'")
 end
 
-def input_main_on_connect(_) update_source_status("master_dj", true) end
-def input_main_on_disconnect() update_source_status("master_dj", false) end
-def input_show_on_connect(_) update_source_status("live_dj", true) end
-def input_show_on_disconnect() update_source_status("live_dj", false) end
+def input_main_on_connect(_)
+    update_source_status("master_dj", true)
+    if auto_switch then start_input_main() end
+end
+def input_main_on_disconnect()
+    if auto_transition then stop_input_main() end
+    update_source_status("master_dj", false)
+end
+def input_show_on_connect(_)
+    update_source_status("live_dj", true)
+    if auto_switch then start_input_show() end
+end
+def input_show_on_disconnect()
+    if auto_transition then stop_input_show() end
+    update_source_status("live_dj", false)
+end
 
 def make_input_auth_handler(input_name)
     def auth_handler(args)
@@ -165,7 +177,12 @@ s = if input_main_port != 0 and input_main_mount != "" then
                 port=input_main_port,
                 transport=harbor_transport,
                 auth=make_input_auth_handler("main"),
-                max=40.,
+                # Pre-buffer 3s of audio (10s reservoir): take-over is same-
+                # second where the old default waited behind the engine's
+                # trust window (measured A/B; trade-off: 3s buffered before
+                # air, only while ramping up).
+                buffer=3.,
+                max=10.,
                 on_connect=input_main_on_connect,
                 on_disconnect=input_main_on_disconnect))
 
@@ -179,7 +196,8 @@ s = if input_main_port != 0 and input_main_mount != "" then
                     port=input_show_port,
                     transport=harbor_transport,
                     auth=make_input_auth_handler("show"),
-                    max=40.,
+                    buffer=3.,
+                    max=10.,
                     on_connect=input_show_on_connect,
                     on_disconnect=input_show_on_disconnect))
 
@@ -198,7 +216,8 @@ else if input_show_port != 0 and input_show_mount != "" then
                 port=input_show_port,
                 transport=harbor_transport,
                 auth=make_input_auth_handler("show"),
-                max=40.,
+                buffer=3.,
+                max=10.,
                 on_connect=input_show_on_connect,
                 on_disconnect=input_show_on_disconnect))
 

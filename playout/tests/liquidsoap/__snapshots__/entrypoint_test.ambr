@@ -71,6 +71,11 @@
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
   
+  # Live-input gate policy (cc_pref auto_switch / auto_transition): whether a
+  # connection may open the gate itself, and whether a drop closes it.
+  auto_switch = true
+  auto_transition = true
+  
   %include "/fake/2.3/ls_script.liq"
   
   
@@ -199,6 +204,11 @@
   message_offline = interactive.string("message_offline", "LibreTime - offline")
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
+  
+  # Live-input gate policy (cc_pref auto_switch / auto_transition): whether a
+  # connection may open the gate itself, and whether a drop closes it.
+  auto_switch = true
+  auto_transition = true
   
   %include "/fake/2.3/ls_script.liq"
   
@@ -350,6 +360,11 @@
   message_offline = interactive.string("message_offline", "LibreTime - offline")
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
+  
+  # Live-input gate policy (cc_pref auto_switch / auto_transition): whether a
+  # connection may open the gate itself, and whether a drop closes it.
+  auto_switch = true
+  auto_transition = true
   
   %include "/fake/2.3/ls_script.liq"
   
@@ -544,6 +559,11 @@
   message_offline = interactive.string("message_offline", "LibreTime - offline")
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
+  
+  # Live-input gate policy (cc_pref auto_switch / auto_transition): whether a
+  # connection may open the gate itself, and whether a drop closes it.
+  auto_switch = true
+  auto_transition = true
   
   %include "/fake/2.3/ls_script.liq"
   
@@ -755,6 +775,11 @@
   message_offline = interactive.string("message_offline", "LibreTime - offline")
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
+  
+  # Live-input gate policy (cc_pref auto_switch / auto_transition): whether a
+  # connection may open the gate itself, and whether a drop closes it.
+  auto_switch = true
+  auto_transition = true
   
   %include "/fake/2.3/ls_script.liq"
   
@@ -982,6 +1007,11 @@
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
   
+  # Live-input gate policy (cc_pref auto_switch / auto_transition): whether a
+  # connection may open the gate itself, and whether a drop closes it.
+  auto_switch = true
+  auto_transition = true
+  
   %include "/fake/2.3/ls_script.liq"
   
   # pulseaudio:1
@@ -1139,6 +1169,11 @@
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
   
+  # Live-input gate policy (cc_pref auto_switch / auto_transition): whether a
+  # connection may open the gate itself, and whether a drop closes it.
+  auto_switch = true
+  auto_transition = true
+  
   %include "/fake/2.3/ls_script.liq"
   
   # pulseaudio:1
@@ -1285,6 +1320,11 @@
   message_offline = interactive.string("message_offline", "LibreTime - offline")
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
+  
+  # Live-input gate policy (cc_pref auto_switch / auto_transition): whether a
+  # connection may open the gate itself, and whether a drop closes it.
+  auto_switch = true
+  auto_transition = true
   
   %include "/fake/2.3/ls_script.liq"
   
