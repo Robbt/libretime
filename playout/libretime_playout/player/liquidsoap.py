@@ -22,6 +22,17 @@ def create_liquidsoap_annotation(file_event: FileEvent) -> str:
         "liq_cue_out": file_event.cue_out,
     }
 
+    # 0.0 means "unset" in our database, but the engine reads these as
+    # absolute per-track overrides: on 2.x liq_cue_out="0" ends the track
+    # the instant it starts, and on 2.3.x liq_fade_*="0" mutes it
+    # (measured in the CI engine matrix). Unset values must be omitted,
+    # not zeroed.
+    unset = ("liq_cue_in", "liq_cue_out", "liq_fade_in", "liq_fade_out")
+    annotations = {
+        key: value for key, value in annotations.items()
+        if key not in unset or float(value) != 0.0
+    }
+
     if file_event.replay_gain is not None:
         annotations["replay_gain"] = f"{file_event.replay_gain} dB"
 

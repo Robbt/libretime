@@ -81,3 +81,48 @@ def test_disconnect_source_kicks_harbor_too():
 
     liq_client.source_switch_status.assert_called_once_with("live_dj", False)
     liq_client.harbor_kick.assert_called_once_with("live_dj")
+
+
+def _event(**over):
+    base = dict(
+        type=EventKind.FILE,
+        row_id=1,
+        start=datetime(2022, 9, 5, 11, tzinfo=tzutc()),
+        end=datetime(2022, 9, 5, 11, 5, 2, tzinfo=tzutc()),
+        uri=None,
+        id=2,
+        show_name="Show 1",
+        fade_in=0.0,
+        fade_out=0.0,
+        cue_in=0.0,
+        cue_out=0.0,
+        track_title=None,
+        artist_name=None,
+        mime="audio/mpeg",
+        replay_gain=None,
+        filesize=1000,
+    )
+    base.update(over)
+    return FileEvent(**base)
+
+
+def test_unset_cue_and_fade_fields_are_omitted():
+    """Measured in the CI engine matrix: liq_cue_out="0" ENDS a track on
+    2.x (absolute out point) and liq_fade_*="0" mutes it on 2.3.x. Our DB
+    stores 0 for "unset", so unset overrides must never be annotated."""
+    annotation = create_liquidsoap_annotation(_event())
+
+    for key in ("liq_cue_in", "liq_cue_out", "liq_fade_in", "liq_fade_out"):
+        assert f'{key}="' not in annotation, annotation
+    assert annotation.startswith("annotate:media_id=\"2\",schedule_table_id=\"1\"")
+
+
+def test_real_overrides_still_annotated():
+    annotation = create_liquidsoap_annotation(
+        _event(fade_in=2000.0, cue_out=180.5)
+    )
+
+    assert 'liq_fade_in="2.0"' in annotation
+    assert 'liq_cue_out="180.5"' in annotation
+    assert "liq_fade_out" not in annotation
+    assert "liq_cue_in" not in annotation

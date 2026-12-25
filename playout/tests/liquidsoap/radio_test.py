@@ -38,12 +38,6 @@ from libretime_playout.player.liquidsoap import create_liquidsoap_annotation
 # regression record of every defect we ever fixed.
 # ---------------------------------------------------------------------------
 
-CUE_ZERO_REASON = (
-    "shipped create_liquidsoap_annotation() writes liq_cue_in/out=0.0 for "
-    "un-cued items; liquidsoap 2.x ends the track at the absolute out-point "
-    "before its metadata ever reaches the air chain. Fix: omit unset "
-    "cue/fade overrides."
-)
 WEBSTREAM_REASON = (
     "shipped script comments the http input out (#http = "
     "input.http_restart(id=\"http\")), so the http.restart/http.stop "
@@ -307,7 +301,6 @@ def test_web_stream_id_roundtrip(radio):
         assert "12345" in radio.conn.read()
 
 
-@pytest.mark.xfail(strict=True, reason=CUE_ZERO_REASON)
 def test_pushed_track_reaches_the_air_chain(radio):
     """Product annotation -> product queue -> metadata through the air chain.
 
@@ -361,7 +354,6 @@ def test_pushed_track_reaches_the_air_chain(radio):
     )
 
 
-@pytest.mark.xfail(strict=True, reason=CUE_ZERO_REASON)
 def test_uncued_annotation_keeps_the_track_on_air(radio):
     """Main's exact annotation shape, product-exact floats included."""
     _make_wav(events_module.CACHE_DIR / "78.wav", seconds=20.0)
