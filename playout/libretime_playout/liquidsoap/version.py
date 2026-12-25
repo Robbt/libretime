@@ -14,8 +14,12 @@ def parse_liquidsoap_version(version: str) -> tuple[int, int, int]:
 
 
 def get_liquidsoap_version() -> tuple[int, int, int]:
+    # `--check print(liquidsoap.version)` used to be the probe, but from
+    # liquidsoap 2.3 --check no longer evaluates scripts (measured in the
+    # engine matrix: the old probe answers (0, 0, 0) on 2.3 and 2.4).
+    # --version is evaluation-independent and safe under any euid.
     cmd = run(
-        ("liquidsoap", "--check", "print(liquidsoap.version) shutdown()"),
+        ("liquidsoap", "--version"),
         check=True,
         capture_output=True,
         text=True,

@@ -2,6 +2,7 @@ import logging
 import socket
 from collections.abc import Generator
 from contextlib import contextmanager
+import os
 from pathlib import Path
 from random import randint
 from subprocess import PIPE, STDOUT, Popen
@@ -115,7 +116,11 @@ def run_liq_server(
 
     liq_script = manager.generate_entrypoint()
     logger.debug(liq_script)
-    entrypoint.write_text(liq_script)
+    # Engine matrix CI runs containers as root; stock engines refuse to
+    # start as root unless the script says otherwise (a CI environment
+    # fact, not a product one).
+    header = "" if os.geteuid() != 0 else "settings.init.allow_root.set(true)\n"
+    entrypoint.write_text(header + liq_script)
 
     # The --verbose flag seem to hang when testing in CI
     with Popen(

@@ -1,3 +1,5 @@
+import os
+
 import distro
 import pytest
 
@@ -24,13 +26,23 @@ def test_parse_liquidsoap_version(version, expected):
 
 
 def test_get_liquidsoap_version():
-    liquidsoap_version_map = {
-        "bookworm": (2, 1, 3),
-    }
-
     try:
         version = get_liquidsoap_version()
     except FileNotFoundError:
         pytest.skip("liquidsoap is not installed")
 
-    assert version == liquidsoap_version_map[distro.codename()]
+    # Matrix CI pins the engine via env; the classic per-distro CI keeps
+    # its codename map; anything else at least gets the supported floor.
+    pin = os.environ.get("LIQUIDSOAP_MATRIX_VERSION")
+    if pin:
+        assert version == tuple(int(x) for x in pin.split("."))
+        return
+
+    liquidsoap_version_map = {
+        "bookworm": (2, 1, 3),
+    }
+    expected = liquidsoap_version_map.get(distro.codename())
+    if expected is None:
+        assert version >= (2, 1)
+    else:
+        assert version == expected

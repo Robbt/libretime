@@ -13,7 +13,10 @@ setup_logger("debug")
 def test_liq_conn_version(liq_conn: LiquidsoapConnection, liq_version):
     liq_conn.write("version")
     result = liq_conn.read()
-    assert result == f"Liquidsoap {'.'.join(map(str, liq_version))}"
+    # Banner dialect varies by build: Debian says "2.1.3", the official
+    # image for the same release says "2.2.4-1". Compare the release part.
+    found = result.split()[-1].split("-")[0]
+    assert found == ".".join(map(str, liq_version))
 
 
 def test_liq_conn_allow_reopen(liq_conn: LiquidsoapConnection, liq_version):
@@ -23,7 +26,10 @@ def test_liq_conn_allow_reopen(liq_conn: LiquidsoapConnection, liq_version):
 
         liq_conn.write("version")
         result = liq_conn.read()
-        assert result == f"Liquidsoap {'.'.join(map(str, liq_version))}"
+        # Banner dialect varies by build: Debian says "2.1.3", the official
+    # image for the same release says "2.2.4-1". Compare the release part.
+    found = result.split()[-1].split("-")[0]
+    assert found == ".".join(map(str, liq_version))
 
 
 def test_liq_conn_vars(liq_conn: LiquidsoapConnection, snapshot, liq_version_param):
