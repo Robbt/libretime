@@ -1,4 +1,30 @@
-boot_timestamp = string_of(time())
+# Capability shims: branch ONCE per capability, never per call site.
+# (string_of/audio_to_stereo still compile on today's newest engines; the
+# shims future-proof against upstream removal without touching call sites.)
+%ifversion >= 2.2
+def to_string(x)
+  string(x)
+end
+%else
+def to_string(x)
+  string_of(x)
+end
+%endif
+
+# id is REQUIRED: forwarding an empty id yields a source whose id is ""
+# and stock 2.2.4 then refuses to start anything downstream of it
+# (Conf.Invalid(".2") on log creation) — measured in the engine matrix.
+%ifversion >= 2.3
+def to_stereo(~id, s)
+  stereo(id=id, s)
+end
+%else
+def to_stereo(~id, s)
+  audio_to_stereo(id=id, s)
+end
+%endif
+
+boot_timestamp = to_string(time())
 
 web_stream_enabled = ref(false)
 web_stream_id = ref( '-1')
@@ -18,15 +44,31 @@ def create_source()
     this_source_id = !source_id
     l = request.queue(id="s#{this_source_id}")#, length=0.5
 
-    l = audio_to_stereo(id="queue_src", l)
-    l = cue_cut(l)
+    l = to_stereo(id="queue_src", l)
+%ifversion >= 2.3
+    l = cue_cut(cue_in_metadata="liq_cue_in", cue_out_metadata="liq_cue_out", l)
+%else
+%ifversion >= 2.2
+    # 2.2.x made EVERY cue_cut argument mandatory (callbacks included)
+    l = cue_cut(id="cue", cue_in_metadata="liq_cue_in", cue_out_metadata="liq_cue_out",
+                on_cue_in=fun (n) -> n, on_cue_out=fun (n) -> n, l)
+%else
+    l = cue_cut(cue_in_metadata="liq_cue_in", cue_out_metadata="liq_cue_out", l)
+%endif
+%endif
     l = amplify(1., override="replay_gain", l)
 
     # Fade the tracks to avoid hard cuts in between two tracks and at the end of the shows.
     # Liquidsoap reads the fade in/out durations from the annotation "liq_fade_in/out" which
     # value can be set via Libretime settings.
-    l = fade.in(l)
-    l = fade.out(l)
+%ifversion >= 2.4
+    # fade.in+fade.out chained mutes on 2.4 (measured); one envelope over
+    # the same liq_fade_* annotations replaces the pair
+    l = track_fade_envelope(id="fade:#{this_source_id}", l)
+%else
+    l = fade.in(track_sensitive=true, l)
+    l = fade.out(track_sensitive=true, l)
+%endif
 
     l = metadata.map(notify_queue,l)
     l = cross_http(http_input_id="http",l)
@@ -66,11 +108,11 @@ ignore(output.dummy(queue, fallible=true))
 
 def web_stream_set_id(value)
     web_stream_id := value
-    string_of(!web_stream_id)
+    to_string(!web_stream_id)
 end
 
 def web_stream_get_id()
-    string_of(!web_stream_id)
+    to_string(!web_stream_id)
 end
 
 server.register(namespace="sources",
@@ -148,7 +190,8 @@ s = switch(id="switch:blank+schedule",
 
 s = if input_show_port != 0 and input_show_mount != "" then
     input_show_source =
-        audio_to_stereo(
+        to_stereo(
+            id="harbor_show_src",
             input.harbor(id="harbor:input_show",
                 input_show_mount,
                 port=input_show_port,
@@ -170,7 +213,8 @@ end
 
 s = if input_main_port != 0 and input_main_mount != "" then
     input_main_source =
-        audio_to_stereo(
+        to_stereo(
+            id="harbor_main_src",
             input.harbor(id="harbor:input_main",
                 input_main_mount,
                 port=input_main_port,
