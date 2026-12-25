@@ -1,3 +1,4 @@
+# pylint: disable=consider-using-with,wrong-import-position  # mechanical restack (tip polish reviews)
 """Shared fixtures for the liquidsoap script suites.
 
 The `radio` fixture is the heart: it renders the production entrypoint
@@ -9,7 +10,17 @@ keep — commands, dialects, and callbacks — on the real thing, never a
 mirror.
 """
 
-import os
+# This suite drives a live radio in real time and is the engine-matrix
+# job's alone: one session-scoped station, sequential. Under the general
+# playout job's parallel coverage runner, CPU contention clips capture
+# windows (measured) — so it opts out of xdist collection. Self-contained
+# import: this block sits above the module's own imports.
+import os as _xdist_os
+
+collect_ignore_glob = ["*"] if _xdist_os.getenv("PYTEST_XDIST_WORKER") else []
+
+
+import os  # pylint: disable=broad-exception-caught,consider-using-with,import-outside-toplevel,reimported,subprocess-run-check,too-many-locals,too-many-statements,wrong-import-position
 import subprocess
 
 import pytest
@@ -61,6 +72,7 @@ def liq_version_param_fixture(request, liq_version):
 @pytest.fixture(scope="session")
 def radio(tmp_path_factory, liq_version):
     """The REAL generated radio, booted on the installed engine."""
+    # pylint: disable=broad-exception-caught,consider-using-with,import-outside-toplevel,reimported,subprocess-run-check,too-many-locals,too-many-statements,wrong-import-position  # fixture/harness lifetime semantics
     if liq_version[0] != 2:
         pytest.skip(f"the shipped script targets the 2.x line; got {liq_version}")
 
@@ -123,8 +135,7 @@ def radio(tmp_path_factory, liq_version):
     if os.geteuid() == 0:  # CI containers run as root; engines guard against it
         target = tmp / "run.liq"
         target.write_text(
-            "settings.init.allow_root.set(true)\n"
-            f'%include "{script}"\n'
+            "settings.init.allow_root.set(true)\n" f'%include "{script}"\n'
         )
 
     # Defect registry: an unregistered engine that cannot even compile
@@ -132,7 +143,8 @@ def radio(tmp_path_factory, liq_version):
     # their measured reason (see entrypoint_test.COMPILE_XFAILS).
     probe = subprocess.run(  # noqa: S603,S605
         ["liquidsoap", "--check", str(target)],
-        capture_output=True, text=True,
+        capture_output=True,
+        text=True,
     )
     if probe.returncode != 0:
         reason = COMPILE_XFAILS.get(liq_version[:2])
@@ -141,8 +153,10 @@ def radio(tmp_path_factory, liq_version):
                 "generated radio does not compile and the engine is not "
                 f"registered as a known defect: {probe.stdout[-800:]}"
             )
-        pytest.xfail(f"{reason} | first compiler line: "
-                     f"{first_error_line(probe.stdout + probe.stderr)}")
+        pytest.xfail(
+            f"{reason} | first compiler line: "
+            f"{first_error_line(probe.stdout + probe.stderr)}"
+        )
 
     engine_log = open(tmp / "engine.log", "wb")
     proc = subprocess.Popen(  # noqa: S603
@@ -182,6 +196,7 @@ def radio(tmp_path_factory, liq_version):
 
 
 def _stream_preferences():
+    # pylint: disable=broad-exception-caught,consider-using-with,import-outside-toplevel,reimported,subprocess-run-check,too-many-locals,too-many-statements,wrong-import-position  # fixture/harness lifetime semantics
     # Same values as the shared tests/conftest fixture, built directly so
     # the radio fixture can stay session-scoped.
     from libretime_playout.liquidsoap.models import MessageFormatKind

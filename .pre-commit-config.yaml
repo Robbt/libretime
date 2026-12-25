@@ -26,7 +26,8 @@ repos:
         exclude: \.ambr$
 
       - id: name-tests-test
-        exclude: ^api
+        # harness.py is a shared helper module, not a test case
+        exclude: (^api/|playout/tests/liquidsoap/harness[.]py)
 
   - repo: https://github.com/jooola/pre-commit-prettier
     rev: 3.10.3

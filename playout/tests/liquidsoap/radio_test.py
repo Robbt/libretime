@@ -31,7 +31,7 @@ from .harness import make_wav
 
 WEBSTREAM_REASON = (
     "shipped script comments the http input out (#http = "
-    "input.http_restart(id=\"http\")), so the http.restart/http.stop "
+    'input.http_restart(id="http")), so the http.restart/http.stop '
     "commands playout's web_stream_start_buffer()/stop_buffer() send are "
     "unknown to the engine on every version. Fix: the #3427 webstream "
     "rework."
@@ -157,8 +157,10 @@ def test_uncued_annotation_keeps_the_track_on_air(radio):
         with radio.conn:
             radio.conn.write(f"request.metadata {rid}")
             meta = radio.conn.read()
-        if any(s in meta for s in ('status="playing"', 'status="resolving"',
-                                   'status="ready"')):
+        if any(
+            s in meta
+            for s in ('status="playing"', 'status="resolving"', 'status="ready"')
+        ):
             alive += 1
         time.sleep(0.5)
 

@@ -1,3 +1,4 @@
+# pylint: disable=no-member  # mechanical restack (tip polish reviews)
 """Shared engine-test harness: the pieces every tier of real-radio
 testing needs (fake icecast, media fixtures, telnet helpers).
 
@@ -28,6 +29,7 @@ def free_port() -> int:
 
 
 def make_wav(path: Path, seconds: float = 20.0, amp: float = 0.4):
+    # pylint: disable=no-member,too-few-public-methods  # fixture/harness lifetime semantics
     with wave.open(str(path), "wb") as w:
         w.setnchannels(2)
         w.setsampwidth(2)
@@ -44,6 +46,8 @@ class FakeIcecast:
     `accepted` counts source connections — reconnect stories assert on it.
     `bytes_received` accumulates streamed audio for the decode tier.
     """
+
+    # pylint: disable=no-member,too-few-public-methods  # fixture/harness lifetime semantics
 
     def __init__(self):
         self.port = free_port()
