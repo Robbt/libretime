@@ -24,7 +24,10 @@ def generate_entrypoint(
     version: tuple[int, int, int],
 ) -> str:
     paths = {}
-    paths["lib_filepath"] = here / f"{version[0]}.{version[1]}/ls_script.liq"
+    # One unified script for every supported engine: version branches live
+    # inside it as %ifversion (measured per engine in the CI matrix job),
+    # so a release no longer needs one directory copy per liquidsoap.
+    paths["lib_filepath"] = here / "ls_script.liq"
 
     if log_filepath is not None:
         paths["log_filepath"] = log_filepath.resolve()

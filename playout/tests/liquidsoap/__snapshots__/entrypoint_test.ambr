@@ -28,7 +28,7 @@
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
   
-  %include "/fake/2.1/ls_script.liq"
+  %include "/fake/ls_script.liq"
   
   
   
@@ -68,7 +68,7 @@
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
   
-  %include "/fake/2.1/ls_script.liq"
+  %include "/fake/ls_script.liq"
   
   
   
@@ -105,7 +105,7 @@
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
   
-  %include "/fake/2.1/ls_script.liq"
+  %include "/fake/ls_script.liq"
   
   # icecast:1
   output_icecast_1_source = s
@@ -167,7 +167,7 @@
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
   
-  %include "/fake/2.1/ls_script.liq"
+  %include "/fake/ls_script.liq"
   
   # shoutcast:1
   output_shoutcast_1_source = s
@@ -225,7 +225,7 @@
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
   
-  %include "/fake/2.1/ls_script.liq"
+  %include "/fake/ls_script.liq"
   
   # icecast:1
   output_icecast_1_source = s
@@ -308,7 +308,7 @@
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
   
-  %include "/fake/2.1/ls_script.liq"
+  %include "/fake/ls_script.liq"
   
   # pulseaudio:1
   %ifndef output.pulseaudio
@@ -356,7 +356,7 @@
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
   
-  %include "/fake/2.1/ls_script.liq"
+  %include "/fake/ls_script.liq"
   
   # pulseaudio:1
   %ifndef output.pulseaudio
@@ -405,7 +405,7 @@
   message_format = interactive.string("message_format", "0")
   input_fade_transition = interactive.float("input_fade_transition", 0.0)
   
-  %include "/fake/2.1/ls_script.liq"
+  %include "/fake/ls_script.liq"
   
   
   

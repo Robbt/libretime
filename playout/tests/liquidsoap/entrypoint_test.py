@@ -15,20 +15,12 @@ from .fixtures import TEST_STREAM_CONFIGS, make_config_with_stream
 # engine (matrix evidence, one entry per engine defect fixed downstream).
 # The radio runtime suite consults the same table.
 # ---------------------------------------------------------------------------
-COMPILE_XFAILS = {
-    # Measured in the matrix against the SHIPPED tree: from 2.2 upward the
-    # generated entrypoint includes liquidsoap/<major>.<minor>/ls_script.liq
-    # — a directory that simply does not exist. There is no script to even
-    # attempt compiling on 2.2/2.3/2.4. (Content-level forks — cue_cut's
-    # mandatory args on 2.2, cross(conservative=) removed in 2.3, the 2.4
-    # chained-fade mute and 2.4.1's relabeled on_error callback — were all
-    # measured per engine in the lab and are fixed by the same PR.)
-    (2, 2): "no 2.2 script exists: entrypoint includes .../2.2/ls_script"
-            ".liq -> File not found (fix: unified-scripts PR)",
-    (2, 3): "no 2.3 script exists: entrypoint includes .../2.3/ls_script"
-            ".liq -> File not found (fix: unified-scripts PR)",
-    (2, 4): "no 2.4 script exists: entrypoint includes .../2.4/ls_script"
-            ".liq -> File not found (fix: unified-scripts PR)",
+COMPILE_XFAILS: dict[tuple[int, int], str] = {
+    # The per-engine compile defects of the shipped script were fixed by
+    # this branch's unified ls_script.liq, so the registry is EMPTY.
+    # Keep it that way: the radio fixture treats an UNREGISTERED compile
+    # failure as a hard error — a future engine fork must be entered here
+    # deliberately (with its fix PR named) or fixed outright.
 }
 
 try:

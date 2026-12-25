@@ -103,6 +103,18 @@ def make_ouput_on_connect_handler(stream)
   on_connect
 end
 
+# 2.4.1 turned on_error into a labeled callback: it receives a restart_in
+# setter and returns unit (measured: the old (_) -> float signature is a
+# type error on 2.4.1's output.icecast/shoutcast).
+%ifversion >= 2.4.1
+def make_ouput_on_error_handler(stream)
+  def on_error(~restart_in, msg)
+    gateway("stream '#{stream}' '#{boot_timestamp}' --error='#{msg}'")
+    restart_in(5.)
+  end
+  on_error
+end
+%else
 def make_ouput_on_error_handler(stream)
   def on_error(msg)
     gateway("stream '#{stream}' '#{boot_timestamp}' --error='#{msg}'")
@@ -110,6 +122,7 @@ def make_ouput_on_error_handler(stream)
   end
   on_error
 end
+%endif
 
 def clear_queue(s)
     source.skip(s)
@@ -210,7 +223,12 @@ def cross_http(~debug=true,~http_input_id,source)
   end
 
   # Setting conservative=true would mess with the delayed switch below
+%ifversion >= 2.3
+  # conservative= was removed in 2.3
+  cross(duration=cross_d,crosser,source)
+%else
   cross(duration=cross_d,conservative=false,crosser,source)
+%endif
 
 end
 
@@ -262,3 +280,54 @@ def http_fallback(~http_input_id,~http,~default)
      ({true},default)])
 
 end
+
+%ifversion >= 2.4
+# One fade envelope over the liq_fade_in/out annotations. Required from 2.4,
+# where chaining fade.in + fade.out on the same source mutes it (measured:
+# mean -91 dB out of a prepared track; either operator alone is audible).
+def track_fade_envelope(~id, s)
+  fade_in = ref(0.)
+  fade_out = ref(0.)
+
+  def clamp_fade(v)
+    if v < 0. then 0.
+    elsif v > 30. then 30.
+    else v end
+  end
+
+  def update_fades(m)
+    fi = m["liq_fade_in"]
+    fo = m["liq_fade_out"]
+    fade_in :=
+      if fi == "" then !fade_in
+      else clamp_fade(float_of_string(default=!fade_in, fi)) end
+    fade_out :=
+      if fo == "" then !fade_out
+      else clamp_fade(float_of_string(default=!fade_out, fo)) end
+    m
+  end
+
+  s = metadata.map(update_fades, s)
+
+  def gain()
+    elapsed = source.elapsed(s)
+    remaining = source.remaining(s)
+
+    in_gain =
+      if (!fade_in) <= 0. then 1.
+      elsif elapsed <= 0. then 0.
+      elsif elapsed >= !fade_in then 1.
+      else elapsed / !fade_in end
+
+    out_gain =
+      if (!fade_out) <= 0. then 1.
+      elsif remaining <= 0. then 1.
+      elsif remaining >= !fade_out then 1.
+      else remaining / !fade_out end
+
+    if in_gain < out_gain then in_gain else out_gain end
+  end
+
+  amplify(id=id, override=null, gain, s)
+end
+%endif
