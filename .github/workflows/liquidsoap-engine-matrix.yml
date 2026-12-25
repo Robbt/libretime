@@ -1,0 +1,180 @@
+name: liquidsoap engine matrix
+on:
+  push:
+    branches: [main]
+    paths:
+      - "playout/**"
+      - ".github/workflows/liquidsoap-engine-matrix.yml"
+  pull_request:
+    paths:
+      - "playout/**"
+      - ".github/workflows/liquidsoap-engine-matrix.yml"
+  schedule:
+    - cron: "17 5 * * 1" # Mondays: catch upstream engine releases drifting under us
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine-matrix:
+    name: liquidsoap ${{ matrix.flavor }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Upstream reference builds — the engine exactly as the
+          # Liquidsoap team ships it: the strictest judge of the contract.
+          # Adding an engine is free; removing one needs a PR-text reason.
+          - flavor: upstream 2.1.3
+            pin: "2.1.3"
+            image: savonet/liquidsoap:v2.1.3
+            user: root
+            prereqs: true
+          - flavor: upstream 2.2.4
+            pin: "2.2.4"
+            image: savonet/liquidsoap:v2.2.4
+            user: root
+            prereqs: true
+          - flavor: upstream 2.3.2
+            pin: "2.3.2"
+            image: savonet/liquidsoap:v2.3.2
+            user: root
+            prereqs: true
+          - flavor: upstream 2.4.1
+            pin: "2.4.1"
+            image: savonet/liquidsoap:v2.4.1
+            user: root
+            prereqs: true
+          # Distro reality — the apt path our users actually install:
+          # LibreTime's own dev image (Debian bookworm + the project apt
+          # repo), same recipe as _python-test.yml. Its liquidsoap is a
+          # different BUILD (no fdkaac, lazy ssl, patched harbor) — the
+          # suites probe, never assume. Extend the moment trixie/resolute
+          # join the support matrix.
+          - flavor: apt bookworm
+            pin: "2.1.3"
+            image: ghcr.io/libretime/libretime-dev:bookworm
+            user: 1001:1001
+            prereqs: false
+    env:
+      LIQUIDSOAP_MATRIX_VERSION: ${{ matrix.pin }}
+    steps:
+      # NOT a container job on purpose: the aged engine images have no
+      # node (actions/* cannot run inside them), no python, and — for
+      # 2.1.3 — a Debian keyring that predates the archive key rotation,
+      # so apt fails from inside. The runner itself has docker; drive
+      # the image from outside, exactly like the local host matrix recipe.
+      - uses: actions/checkout@v4
+
+      - name: Start the engine container
+        run: |
+          # Hosted runner VMs are POOLED and reused across jobs: a
+          # container orphaned by a cancelled run survives into the next
+          # job scheduled onto that VM. Unique names per
+          # run/attempt/flavor, plus an idempotent pre-clean of OUR
+          # name — never a prefix wipe (siblings may share the VM).
+          LMX=lmx-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.pin }}
+          echo "LMX_NAME=$LMX" >> "$GITHUB_ENV"
+          docker rm -f "$LMX" >/dev/null 2>&1 || true
+          docker run -d --name "$LMX" --entrypoint sleep \
+            "${{ matrix.image }}" 7200
+
+      - name: Bootstrap apt (aged-image keyring rotation)
+        if: matrix.prereqs
+        run: |
+          PREREQS="ca-certificates curl git python3 python3-pip python3-venv"
+          # Probe with the REAL action, not update alone: on a
+          # stale-keyring image apt-get update SUCCEEDS (GPG failures are
+          # warnings, apt "uses old indexes instead") and the install is
+          # what 404s on rotated pool paths. Measured twice.
+          if ! docker exec -u root "$LMX_NAME" sh -c \
+              "apt-get update -qq && apt-get install -y -qq --no-install-recommends $PREREQS" \
+              >/dev/null 2>&1; then
+            # Bootstrap from inside is circular — the only keyring deb
+            # the broken apt can reach predates the rotation. Borrow the
+            # CURRENT debian-archive-keyring.deb from a fresh slim donor
+            # whose apt still works, dpkg it in, retry verified.
+            echo "::notice::stale apt detected — bootstrapping keyring"
+            docker exec -u root "$LMX_NAME" rm -rf /var/lib/apt/lists/*
+            KR=kr-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.pin }}
+            echo "KR_NAME=$KR" >> "$GITHUB_ENV"
+            docker rm -f "$KR" >/dev/null 2>&1 || true
+            docker run -d --name "$KR" debian:bookworm-slim sleep 300
+            docker exec "$KR" apt-get update -qq
+            docker exec -w /tmp "$KR" apt-get -qq download debian-archive-keyring
+            docker cp "$KR:$(docker exec "$KR" sh -c 'ls /tmp/debian-archive-keyring_*.deb')" /tmp/dak.deb
+            docker cp /tmp/dak.deb "$LMX_NAME":/tmp/dak.deb
+            docker exec -u root "$LMX_NAME" sh -c '
+              dpkg -i /tmp/dak.deb >/dev/null 2>&1
+              rm -rf /var/lib/apt/lists/*
+              apt-get update -qq
+            '
+            docker exec -u root "$LMX_NAME" apt-get install -y -qq --no-install-recommends $PREREQS
+          fi
+
+      - name: Record the engine under test
+        run: |
+          VER=$(docker exec "$LMX_NAME" liquidsoap --version | head -1)
+          echo "engine: $VER  (flavor: ${{ matrix.flavor }})" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Stage the workspace inside the container
+        run: |
+          docker cp playout    "$LMX_NAME":/tmp/lmtree
+          docker cp shared     "$LMX_NAME":/tmp/lms
+          docker cp api-client "$LMX_NAME":/tmp/ltac
+          if [ "${{ matrix.user }}" != "root" ]; then
+            docker exec -u root "$LMX_NAME" chown -R ${{ matrix.user }} \
+              /tmp/lmtree /tmp/lms /tmp/ltac
+          fi
+
+      - name: Set up venv
+        run: |
+          docker exec -u ${{ matrix.user }} "$LMX_NAME" sh -c '
+            python3 -m venv /tmp/tplm
+            /tmp/tplm/bin/pip install -q -U pip
+            /tmp/tplm/bin/pip install -q \
+              -e /tmp/lms -e /tmp/ltac -e /tmp/lmtree pytest syrupy distro
+          '
+
+      - name: Verify the engine under test
+        run: |
+          # The apt flavor pins its distro build explicitly; the image
+          # reports the plain version.
+          docker exec "$LMX_NAME" liquidsoap --version | head -1 \
+            | grep -F "$LIQUIDSOAP_MATRIX_VERSION" \
+            || { echo "matrix asks for $LIQUIDSOAP_MATRIX_VERSION but image ships another"; exit 1; }
+          echo "matrix pin: $LIQUIDSOAP_MATRIX_VERSION — verified" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Script suites — render, --check, and run the real radio
+        # entrypoint_test renders the shipped entrypoint and runs the
+        # local liquidsoap --check on it; the tiers above it boot that
+        # exact generated script and drive it through the production
+        # LiquidsoapClient (command surface, annotate dialect, queue
+        # behavior, notify gateway, audio at the listener).
+        run: |
+          docker exec -u ${{ matrix.user }} -e LIQUIDSOAP_MATRIX_VERSION "$LMX_NAME" \
+            sh -c 'cd /tmp/lmtree && /tmp/tplm/bin/python -m pytest \
+              tests/liquidsoap tests/player/liquidsoap_test.py -q --no-header \
+              --log-cli-level=WARNING'
+
+      - name: Dump engine log on failure
+        if: failure()
+        run: |
+          docker exec "$LMX_NAME" sh -c \
+            'find /tmp -maxdepth 4 -name "engine.log" -exec tail -n 80 {} \;' \
+            2>/dev/null || true
+          docker logs --tail 60 "$LMX_NAME" 2>&1 || true
+
+      - name: Cleanup
+        if: always()
+        run: |
+          docker rm -f "${LMX_NAME:-lmx-none}" "${KR_NAME:-kr-none}" \
+            >/dev/null 2>&1 || true
