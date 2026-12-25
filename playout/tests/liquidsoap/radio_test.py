@@ -3,33 +3,24 @@
 Everything here runs the production code path end to end:
 `generate_entrypoint()` renders `entrypoint.liq.j2` + the unified
 `ls_script.liq` exactly like `libretime-playout` does at start, we boot
-that script with the local `liquidsoap`, and drive it with the real
-`LiquidsoapClient`. This is the test that a version-branched script
-must pass on every engine in the CI matrix (2.1 … 2.4): compile is not
-enough — the commands, the annotate dialect, the switch logic and the
-harbor wiring must actually work.
+that script with the local `liquidsoap` (see the `radio` fixture in
+conftest.py), and drive it with the real `LiquidsoapClient`. This is the
+test a version-branched script must pass on every engine in the CI
+matrix (2.1 … 2.4): compile is not enough — the commands, the annotate
+dialect, and the switch logic must actually work.
 """
 
 import os
-import socket
-import struct
-import subprocess
-import threading
 import time
-import wave
 from datetime import datetime, timedelta, timezone
-from math import sin, pi
-from pathlib import Path
 
 import pytest
 
-from libretime_playout.config import Config
-from libretime_playout.liquidsoap.client import LiquidsoapClient
-from libretime_playout.liquidsoap.entrypoint import generate_entrypoint
-from libretime_playout.liquidsoap.models import Info, StreamPreferences
 from libretime_playout.player import events as events_module
 from libretime_playout.player.events import EventKind, FileEvent
 from libretime_playout.player.liquidsoap import create_liquidsoap_annotation
+
+from .harness import make_wav
 
 # ---------------------------------------------------------------------------
 # Defect registry reasons. Markers are STRICT: the PR that fixes a defect
@@ -45,216 +36,6 @@ WEBSTREAM_REASON = (
     "unknown to the engine on every version. Fix: the #3427 webstream "
     "rework."
 )
-
-
-def _first_error_line(text: str) -> str:
-    for line in text.splitlines():
-        if line.strip().lower().startswith("error"):
-            return line.strip()[:200]
-    return text.strip().splitlines()[0][:200] if text.strip() else "<no output>"
-
-
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-def _make_wav(path: Path, seconds: float = 20.0, amp: float = 0.4):
-    with wave.open(str(path), "wb") as w:
-        w.setnchannels(2)
-        w.setsampwidth(2)
-        w.setframerate(44100)
-        for i in range(int(seconds * 44100)):
-            v = int(amp * 32767 * sin(2 * pi * 440 * i / 44100))
-            w.writeframes(struct.pack("<hh", v, v))
-
-
-class FakeIcecast:
-    """Enough of the icecast SOURCE protocol to let outputs stream (and
-    thus let the queue be consumed): accept, 200 OK after headers, drain."""
-
-    def __init__(self):
-        self.port = _free_port()
-        self.sock = socket.socket()
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind(("127.0.0.1", self.port))
-        self.sock.listen(4)
-        self.stopped = threading.Event()
-        self.accepted = 0
-        self.thread = threading.Thread(target=self._run, daemon=True)
-
-    def _run(self):
-        self.sock.settimeout(1.0)
-        while not self.stopped.is_set():
-            try:
-                conn, _ = self.sock.accept()
-            except TimeoutError:
-                continue
-            self.accepted += 1
-            threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
-
-    def _serve(self, conn):
-        try:
-            data = b""
-            while b"\r\n\r\n" not in data:
-                chunk = conn.recv(4096)
-                if not chunk:
-                    break
-                data += chunk
-            conn.sendall(b"HTTP/1.1 200 OK\r\n\r\n")
-            conn.settimeout(1.0)
-            while not self.stopped.is_set():
-                try:
-                    if not conn.recv(65536):
-                        break
-                except OSError:
-                    break
-        finally:
-            conn.close()
-
-    def stop(self):
-        self.stopped.set()
-        self.thread.join(timeout=3)
-        self.sock.close()
-
-
-def _stream_preferences():
-    # Same values as the shared tests/conftest fixture, built directly so
-    # the radio fixture can stay session-scoped.
-    from libretime_playout.liquidsoap.models import MessageFormatKind
-
-    return StreamPreferences(
-        input_fade_transition=0.5,
-        message_format=MessageFormatKind.ARTIST_TITLE,
-        message_offline="offline",
-        replay_gain_enabled=True,
-        replay_gain_offset=0.0,
-    )
-
-
-@pytest.fixture(scope="session")
-def radio(tmp_path_factory, liq_version):
-    if liq_version[0] != 2:
-        pytest.skip(f"the shipped script targets the 2.x line; got {liq_version}")
-
-    tmp = tmp_path_factory.mktemp("radio")
-    icecast = FakeIcecast()
-    icecast.thread.start()
-
-    telnet, harbor_main, harbor_show = _free_port(), _free_port(), _free_port()
-
-    config = Config(
-        **{
-            "general": {
-                "public_url": "http://localhost:8080",
-                "api_key": "matrix_key",
-                "secret_key": "matrix_secret",
-            },
-            "liquidsoap": {
-                "server_listen_address": "127.0.0.1",
-                "server_listen_port": telnet,
-                "harbor_listen_address": ["127.0.0.1"],
-            },
-            "stream": {
-                "inputs": {
-                    "main": {"port": harbor_main, "mount": "main"},
-                    "show": {"port": harbor_show, "mount": "show"},
-                },
-                "outputs": {
-                    "icecast": [
-                        {
-                            "enabled": True,
-                            "host": "127.0.0.1",
-                            "port": icecast.port,
-                            "mount": "main",
-                            "source_password": "hackme",
-                            "audio": {"format": "mp3", "bitrate": 128},
-                        }
-                    ]
-                },
-            },
-        }
-    )
-
-    # Real cache dir: the annotation builder and the queue both use it.
-    cache = tmp / "scheduler"
-    cache.mkdir()
-    events_module.CACHE_DIR = cache
-
-    script = tmp / "radio.liq"
-    script.write_text(
-        generate_entrypoint(
-            log_filepath=tmp / "radio.log",
-            config=config,
-            preferences=_stream_preferences(),
-            info=Info(station_name="Matrix Contract Radio"),
-            version=liq_version,
-        )
-    )
-
-    target = script
-    if os.geteuid() == 0:  # CI containers run as root; engines guard against it
-        target = tmp / "run.liq"
-        target.write_text(
-            "settings.init.allow_root.set(true)\n"
-            f'%include "{script}"\n'
-        )
-
-    # Defect registry (Part 1 of the matrix): the shipped 2.1-directory
-    # script does not even compile on newer engines. Fail the module as
-    # a MEASURED xfail — the CI table then reads as a defect list, and
-    # the fix PR that repairs compilation flips it to XPASS-red, forcing
-    # the marker's removal.
-    from .entrypoint_test import COMPILE_XFAILS
-
-    probe = subprocess.run(  # noqa: S603,S605
-        ["liquidsoap", "--check", str(target)],
-        capture_output=True, text=True,
-    )
-    if probe.returncode != 0:
-        reason = COMPILE_XFAILS.get(liq_version[:2])
-        if reason is None:
-            pytest.fail(
-                "generated radio does not compile and the engine is not "
-                f"registered as a known defect: {probe.stdout[-800:]}"
-            )
-        pytest.xfail(f"{reason} | first compiler line: "
-                     f"{_first_error_line(probe.stdout + probe.stderr)}")
-
-    engine_log = open(tmp / "engine.log", "wb")
-    proc = subprocess.Popen(  # noqa: S603
-        ["liquidsoap", str(target)],  # noqa: S607
-        stdout=engine_log,
-        stderr=subprocess.STDOUT,
-    )
-
-    try:
-        client = LiquidsoapClient(port=telnet)
-        client.wait_for_version(timeout=90)
-        client.harbor_port = harbor_main
-        client.radio_log = tmp / "radio.log"
-        yield client
-    except Exception:
-        proc.terminate()
-        proc.wait(timeout=10)
-        print((tmp / "engine.log").read_text(errors="replace")[-4000:])
-        raise
-    else:
-        try:
-            with client.conn:
-                client.conn.write("server.exit()")
-            proc.wait(timeout=20)
-        except Exception:
-            proc.terminate()
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=5)
-    finally:
-        icecast.stop()
-        engine_log.close()
 
 
 def test_engine_pin_matches_matrix(radio, liq_version):
@@ -312,7 +93,7 @@ def test_pushed_track_reaches_the_air_chain(radio):
     because request bookkeeping differs per engine (2.2+ drop consumed
     requests from request.all and purge metadata after playback).
     """
-    _make_wav(events_module.CACHE_DIR / "77.wav", seconds=20.0)
+    make_wav(events_module.CACHE_DIR / "77.wav", seconds=20.0)
     event = FileEvent(
         type=EventKind.FILE,
         row_id=7,
@@ -356,7 +137,7 @@ def test_pushed_track_reaches_the_air_chain(radio):
 
 def test_uncued_annotation_keeps_the_track_on_air(radio):
     """Main's exact annotation shape, product-exact floats included."""
-    _make_wav(events_module.CACHE_DIR / "78.wav", seconds=20.0)
+    make_wav(events_module.CACHE_DIR / "78.wav", seconds=20.0)
     entry = (
         "annotate:"
         'media_id="78",schedule_table_id="8",liq_start_next="0",'
