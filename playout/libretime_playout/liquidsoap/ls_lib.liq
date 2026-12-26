@@ -15,12 +15,39 @@ def notify_queue(m)
   m
 end
 
+# liquidsoap 2.x json_of() renders a metadata LIST as an array of
+# [k,v] pairs; the notify-webstream-data endpoint does json_decode +
+# isset($data_arr->title), i.e. it requires a JSON OBJECT (measured
+# dead on 2.1-2.4 in the engine matrix CI). Serialize the API-relevant
+# keys explicitly with the engine's own JSON-compatible escaper
+# (string.quote). Dialect facts measured on the supported line that
+# shape this code: templates cannot contain nested quotes, the &
+# operator does not parse on 2.1.3, and no pair-destructuring form
+# unifies under list.map — so: key list + m[k] assoc access + single-
+# argument lambdas, composed with positional string.concat.
+def json_opt(m, k) =
+  if list.assoc.mem(k, m) then
+    string.concat([string.quote(k), ":", string.quote(m[k])])
+  else
+    ""
+  end
+end
+
+def json_object(m) =
+  keys = ["title","artist","album","songwriter","composer","initial_uri","media_id","schedule_table_id"]
+  fields = list.filter(fun (s) -> s != "", list.map(fun (k) -> json_opt(m, k), keys))
+  string.concat(["{", string.concat(separator=",", fields), "}"])
+end
+
 def notify_stream(m)
   if !web_stream_id != "-1" then
-    json_str = string.replace(pattern="\n",(fun (_) -> ""), json_of(m))
-    #if a string has a single apostrophe in it, let's comment it out by ending the string before right before it
-    #escaping the apostrophe, and then starting a new string right after it. This is why we use 3 apostrophes.
-    json_str = string.replace(pattern="'",(fun (_) -> "'\''"), json_str)
+    json_str = json_object(m)
+    # Shell-dance for the notify argv: end the single-quoted segment,
+    # emit an escaped apostrophe, reopen. On 2.x the replacement MUST
+    # be "'\\''" — a bare "\'" is now parsed as an escaped quote and
+    # silently degrades to ''' (measured: apostrophes in
+    # titles corrupted every later argv token).
+    json_str = string.replace(pattern="'",(fun (_) -> "'\\''"), json_str)
 
     gateway("webstream '#{!web_stream_id}' '#{json_str}'")
   end

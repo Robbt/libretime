@@ -50,7 +50,7 @@ def _ask(radio, cmd: str) -> str:
         return radio.conn.read().strip()
 
 
-def _air_the_title(radio, title: str, timeout: float = 25.0) -> int:
+def _air_the_title(radio, title: str, timeout: float = 60.0) -> int:
     """Push through the exact production annotation builder and wait
     for the track's media notify — the same signal playout trusts."""
     # pylint: disable=inconsistent-return-statements  # fixture/harness lifetime semantics
@@ -75,6 +75,11 @@ def _air_the_title(radio, title: str, timeout: float = 25.0) -> int:
         artist_name='Feat. "Guest" #2',
         track_title=title,
     )
+    # Two-beat drain: full-suite predecessors can leave a track current;
+    # one skip lands us mid-tail, the second owns the timeline. (Slow CI
+    # runners make a single beat insufficient — measured on 2.3.2.)
+    _ask(radio, "queues.s0_skip")
+    time.sleep(2.0)
     _ask(radio, "queues.s0_skip")
     _ask(radio, "sources.start_schedule")
     _ask(radio, f"s0.push {create_liquidsoap_annotation(event)}")

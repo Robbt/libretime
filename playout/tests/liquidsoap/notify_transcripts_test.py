@@ -1,4 +1,4 @@
-# pylint: disable=inconsistent-return-statements  # mechanical restack (tip polish reviews)
+# pylint: disable=import-outside-toplevel,inconsistent-return-statements,redefined-outer-name,reimported  # mechanical restack (tip polish reviews)
 """Reverse-channel transcripts: what the engine TELLS playout, pinned per
 engine.
 
@@ -28,7 +28,7 @@ from .harness import make_wav, transcript
 
 
 def wait_for_transcript(radio, contains: str, timeout: float = 45.0) -> list[str]:
-    # pylint: disable=import-outside-toplevel,inconsistent-return-statements  # fixture/harness lifetime semantics
+    # pylint: disable=import-outside-toplevel,inconsistent-return-statements,redefined-outer-name,reimported  # fixture/harness lifetime semantics
     deadline = time.monotonic() + timeout
     seen: list[str] = []
     while time.monotonic() < deadline:
@@ -61,17 +61,6 @@ def push_id(radio, media_id: int) -> None:
         radio.conn.write("sources.start_schedule")
         radio.conn.read()
     radio.queue_push(0, create_liquidsoap_annotation(event), "Transcripts")
-
-
-WEBSTREAM_JSON_OF_REASON = (
-    "liquidsoap 2.x json_of() serialises a metadata list as an ARRAY OF "
-    '[k,v] PAIRS (measured: \'[  [  "liq_start_next",  "0"], ...\'), but '
-    "the notify-webstream-data endpoint does json_decode + "
-    "isset($data_arr->title) — an object check. Pairs decode to a PHP "
-    "list, isset fails, and webstream history silently never inserts on "
-    "any 2.x engine, relay or not. Fix: notify_stream must emit a JSON "
-    "OBJECT; owned by the #3427 webstream rework."
-)
 
 
 def test_started_is_the_first_and_only_boot_line(radio):
@@ -164,51 +153,92 @@ def test_stream_error_is_reported_when_the_relay_hangs_up(radio):
     )
 
 
-@pytest.mark.xfail(strict=True, reason=WEBSTREAM_JSON_OF_REASON)
-def test_webstream_lines_carry_parseable_json_while_the_id_is_set(radio):
+def test_webstream_lines_carry_a_parseable_json_object(radio):
     """`webstream '<id>' '<json>'` — the only structured line in the
-    protocol, and the only one with an apostrophe-escape hack baked into
-    the script. Whatever source feeds it (a relay when #3427 lands one,
-    the schedule while an id is pinned), the CLI json.loads it, so the
-    payload must stay single-line and parseable — per engine.
+    protocol. The CLI json.loads it and the legacy endpoint requires
+    an OBJECT with a title key (isset($data_arr->title)); measured
+    dead-on-all-engines as a pairs array, fixed in ls_lib by
+    serializing a JSON object with the engine's own string.quote.
 
-    Measured while writing this: setting web_stream_id retags ALL air
-    metadata as webstream lines, which is exactly the behaviour the CLI
-    relies on and no mirror suite would ever have discovered.
+    This test is the permanent ratchet: a title hostile to every layer
+    on this path — apostrophes, double quotes, hash, em-dash — must
+    come out of the transcript as a parsed, EXACT match.
     """
-    # pylint: disable=import-outside-toplevel,inconsistent-return-statements  # fixture/harness lifetime semantics
-    import json
+    # pylint: disable=import-outside-toplevel,inconsistent-return-statements,redefined-outer-name,reimported  # fixture/harness lifetime semantics
+    import json as _json
 
+    from libretime_playout.player.events import EventKind, FileEvent
+    from libretime_playout.player.liquidsoap import create_liquidsoap_annotation
+
+    title = 'O\'Brien — the "Roundtrip" #42'
+    media_id = 95
+    wav = events_module.CACHE_DIR / f"{media_id}.wav"
+    make_wav(wav, seconds=8.0)
+    event = FileEvent(
+        type=EventKind.FILE,
+        row_id=media_id,
+        start=datetime.now(timezone.utc),
+        end=datetime.now(timezone.utc) + timedelta(seconds=120),
+        uri=None,
+        id=media_id,
+        show_name="Transcripts",
+        fade_in=0.0,
+        fade_out=0.0,
+        cue_in=0.0,
+        cue_out=0.0,
+        mime="audio/wav",
+        replay_gain=0.0,
+        filesize=wav.stat().st_size,
+        artist_name='Feat. "Guest" #2',
+        track_title=title,
+    )
     with radio.conn:
         radio.conn.write("sources.stop_web_stream")
         radio.conn.read()
         radio.conn.write("web_stream.set_id -1")
         radio.conn.read()
-    push_id(radio, 92)
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline and not transcript(radio, "media '92'"):
-        time.sleep(0.5)  # let the track reach air first
-
-    with radio.conn:
+        radio.conn.write("sources.start_schedule")
+        radio.conn.read()
+        radio.conn.write("queues.s0_skip")  # own the timeline
+        radio.conn.read()
         radio.conn.write("web_stream.set_id 77702")
         radio.conn.read()
     try:
-        push_id(radio, 93)  # next track airs with the id pinned
-        line = wait_for_transcript(radio, "webstream '77702'", timeout=60)[-1]
+        with radio.conn:
+            radio.conn.write(f"s0.push {create_liquidsoap_annotation(event)}")
+            radio.conn.read()
+        # Consume until OUR metadata is retagged: engine releases emit
+        # transition-time retags (empty or source-level maps — measured
+        # on 2.4.1), which are legitimate traffic, not our payload.
+        deadline = time.monotonic() + 90
+        line = ""
+        while time.monotonic() < deadline:
+            for cand in transcript(radio, "webstream '77702'"):
+                if '"media_id":"95"' in cand or '"media_id":"95"' in cand:
+                    line = cand
+                    break
+            if line:
+                break
+            time.sleep(0.5)
+        assert line, "no webstream retag carried our track metadata"
     finally:
         with radio.conn:
-            radio.conn.write("sources.stop_web_stream")
-            radio.conn.read()
             radio.conn.write("web_stream.set_id -1")
             radio.conn.read()
 
     match = re.match(r"^webstream '(\d+)' '(.+)'$", line, re.DOTALL)
     assert match, f"malformed webstream line: {line[:120]!r}"
-    payload = match.group(2).replace("'\\''", "'")
-    data = json.loads(payload)
-    # This is the contract the legacy endpoint enforces: json_decode +
-    # isset($data_arr->title). A list of pairs satisfies neither half.
-    assert isinstance(
-        data, dict
-    ), f"payload is {type(data).__name__}; the API expects a JSON object"
-    assert "title" in data, f"object carries no title key: {sorted(data)!r}"
+    payload = match.group(2).replace("'\\''", "'")  # shell apostrophe dance
+    data = _json.loads(payload)
+    assert isinstance(data, dict), (
+        f"payload is {_type_name(data)}; the API does isset($data_arr->title) "
+        "on json_decode — an object is the contract"
+    )
+    assert data.get("title") == title, (
+        f"title did not survive the metadata + quote + shell layers exactly: "
+        f"sent {title!r}, parsed {data.get('title')!r}"
+    )
+
+
+def _type_name(x) -> str:
+    return type(x).__name__
