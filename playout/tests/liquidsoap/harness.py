@@ -6,12 +6,30 @@ lives in conftest.py so every module in this directory shares ONE
 booted radio.
 """
 
+import re
 import socket
 import struct
 import threading
 import wave
 from math import pi, sin
 from pathlib import Path
+
+GATEWAY_RE = re.compile(r"libretime-playout-notify (.+?) &")
+
+
+def transcript(radio, contains: str = "") -> list[str]:
+    """The engine's reverse channel, as the playout CLI would see it:
+    every gateway() call the script made, oldest first.
+
+    The gateway logs the exact command line before backgrounding it
+    (`timeout … libretime-playout-notify <args> &`), so radio.log IS
+    the notify transcript — payload grammar, ordering and duplicates
+    included. `contains` filters by substring.
+    """
+    text = radio.radio_log.read_text(errors="replace")
+    found = GATEWAY_RE.findall(text)
+    return [t for t in found if contains in t] if contains else found
+
 
 
 def first_error_line(text: str) -> str:
@@ -27,7 +45,7 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
-def make_wav(path: Path, seconds: float = 20.0, amp: float = 0.4):
+def make_wav(path: Path, seconds: float = 8.0, amp: float = 0.4):
     with wave.open(str(path), "wb") as w:
         w.setnchannels(2)
         w.setsampwidth(2)
@@ -54,7 +72,18 @@ class FakeIcecast:
         self.stopped = threading.Event()
         self.accepted = 0
         self.bytes_received = 0
+        self.conns: list[socket.socket] = []
         self.thread = threading.Thread(target=self._run, daemon=True)
+
+    def drop_clients(self):
+        """Hang up every live source connection without dying ourselves:
+        the engine must notice, emit its error path, and reconnect."""
+        for conn in list(self.conns):
+            try:
+                conn.close()
+            except OSError:
+                pass
+        self.conns.clear()
 
     def _run(self):
         self.sock.settimeout(1.0)
@@ -67,6 +96,7 @@ class FakeIcecast:
             threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
 
     def _serve(self, conn):
+        self.conns.append(conn)
         try:
             data = b""
             while b"\r\n\r\n" not in data:
@@ -85,6 +115,8 @@ class FakeIcecast:
                 except OSError:
                     break
         finally:
+            if conn in self.conns:
+                self.conns.remove(conn)
             conn.close()
 
     def stop(self):
