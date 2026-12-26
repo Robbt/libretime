@@ -22,6 +22,13 @@ from libretime_playout.player.liquidsoap import create_liquidsoap_annotation
 
 from .harness import make_wav
 
+try:  # collection on a machine without liquidsoap must still work
+    from libretime_playout.liquidsoap.version import get_liquidsoap_version
+
+    _LIQ = get_liquidsoap_version()
+except Exception:
+    _LIQ = (0, 0, 0)
+
 # ---------------------------------------------------------------------------
 # Defect registry reasons. Markers are STRICT: the PR that fixes a defect
 # makes its test pass, the xfail flips to XPASS and CI goes red until the
@@ -93,7 +100,7 @@ def test_pushed_track_reaches_the_air_chain(radio):
     because request bookkeeping differs per engine (2.2+ drop consumed
     requests from request.all and purge metadata after playback).
     """
-    make_wav(events_module.CACHE_DIR / "77.wav", seconds=20.0)
+    make_wav(events_module.CACHE_DIR / "77.wav", seconds=8.0)
     event = FileEvent(
         type=EventKind.FILE,
         row_id=7,
@@ -135,35 +142,63 @@ def test_pushed_track_reaches_the_air_chain(radio):
     )
 
 
+CUE_ZERO_DIALECT_REASON = (
+    "an explicit liq_cue_out=\"0.0\" is an ABSOLUTE out-point at second "
+    "zero: 2.2, 2.3 and 2.4 all end the track before air (no media "
+    "notify within 90s, measured per engine), while 2.1.3 tolerates the "
+    "same annotation and plays it (measured). The producer stopped "
+    "emitting zero overrides in the omit-zero fix; this marker keeps the "
+    "raw dialect's per-engine truth on the record. If a future engine "
+    "forgives zeros again, this xfail XPASSes red and we flip the test "
+    "into a positive assertion."
+)
+
+
+@pytest.mark.xfail(
+    condition=_LIQ >= (2, 2), strict=True, reason=CUE_ZERO_DIALECT_REASON
+)
 def test_uncued_annotation_keeps_the_track_on_air(radio):
-    """Main's exact annotation shape, product-exact floats included."""
-    make_wav(events_module.CACHE_DIR / "78.wav", seconds=20.0)
+    """The historical poison shape — explicit 0.0 cue/fade overrides —
+    must still reach air.
+
+    liq_cue_out="0.0" is an ABSOLUTE out-point at second zero, so an
+    un-cued track expired before it ever played and its metadata never
+    reached the notify gateway (per-engine verdicts in the marker
+    reason below). The annotation
+    builder omits zeros now (fix PR); this test guards the raw dialect
+    itself, and uses the same production oracle the defect destroyed:
+    the media notify line. request.* bookkeeping is deliberately not
+    consulted — 2.3+ purges requests mid-flight and answers "No such
+    request" for live ids, which is engine bookkeeping, not on-air
+    truth.
+    """
+    make_wav(events_module.CACHE_DIR / "94.wav", seconds=8.0)
     entry = (
         "annotate:"
-        'media_id="78",schedule_table_id="8",liq_start_next="0",'
+        'media_id="94",schedule_table_id="94",liq_start_next="0",'
         'liq_fade_in="0.0",liq_fade_out="0.0",'
         'liq_cue_in="0.0",liq_cue_out="0.0":'
-        f"{events_module.CACHE_DIR / '78.wav'}"
+        f"{events_module.CACHE_DIR / '94.wav'}"
     )
     with radio.conn:
         radio.conn.write("sources.start_schedule")
         radio.conn.read()
+        radio.conn.write("queues.s0_skip")  # drop other tests' backlog
+        radio.conn.read()
         radio.conn.write(f"s0.push {entry}")
-        rid = radio.conn.read().strip()
+        radio.conn.read()
 
-    alive = 0
-    deadline = time.monotonic() + 8
+    from .harness import transcript
+
+    deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
-        with radio.conn:
-            radio.conn.write(f"request.metadata {rid}")
-            meta = radio.conn.read()
-        if any(s in meta for s in ('status="playing"', 'status="resolving"',
-                                   'status="ready"')):
-            alive += 1
+        if transcript(radio, "media '94'"):
+            return
         time.sleep(0.5)
-
-    # A healthy 20s track answers alive for most of the 8s window.
-    assert alive >= 8, f"survived only {alive * 0.5:.1f}s of the window"
+    pytest.fail(
+        "zero-override annotation never produced a media notify line — "
+        "the track died before air (the original cue-zero signature)"
+    )
 
 
 @pytest.mark.xfail(strict=True, reason=WEBSTREAM_REASON)

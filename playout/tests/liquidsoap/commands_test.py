@@ -70,7 +70,7 @@ def alive(radio) -> bool:
     return bool(radio.wait_for_version(timeout=10))
 
 
-def push_product_track(radio, media_id: int, seconds: float = 20.0) -> str:
+def push_product_track(radio, media_id: int, seconds: float = 8.0) -> str:
     """Push through the exact production annotation builder."""
     name = f"{media_id}.wav"
     make_wav(events_module.CACHE_DIR / name, seconds=seconds)
