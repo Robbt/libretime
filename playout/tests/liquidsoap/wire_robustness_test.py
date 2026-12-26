@@ -9,12 +9,12 @@ marker. Content that never reaches air is a lost track for a
 broadcaster, whatever the parser's opinion about it.
 
 Measured per engine (2.1.3 apt/upstream, 2.2.4, 2.3.2, 2.4.1): every
-case passes — quotes, apostrophes, emoji, unicode, 4 KB titles, bare
-hashes, bare braces — with exactly one registered exception: a title
-containing the literal sequence "#{" (liquidsoap's own interpolation
-syntax inside annotate values) prevents the request from ever
-reaching air, on every engine in the line. It is registered below as
-a defect with a marker, not papered over.
+class passes — quotes, apostrophes, emoji, unicode, 4 KB titles, bare
+hashes, bare braces. The one hazard ever measured (a title containing
+the literal sequence "#{ — annotate-parser interpolation syntax — was
+pushed, accepted and never reached air on EVERY engine) is defused by
+the producer into "# {" and asserted on air below; the ratchet marker
+was removed in the same commit that shipped the defuse.
 """
 
 import itertools
@@ -30,18 +30,6 @@ from libretime_playout.player.liquidsoap import create_liquidsoap_annotation
 from .harness import make_wav, transcript
 
 _ids = itertools.count(330)
-
-CURLY_HASH_REASON = (
-    "a title containing the literal sequence '#{ never reaches air on "
-    "ANY supported engine (2.1.3/2.2.4/2.3.2/2.4.1 measured: push is "
-    "accepted, request id returned, no media notify — the annotate "
-    "value parser treats '#{' as interpolation syntax and the request "
-    "dies). Backslash-escaping the hash does not help (measured). This "
-    "marker is the per-engine record of that parser reality; the "
-    "producer-side mitigation (defuse '#{' in library text before "
-    "annotate) is owned by a follow-up PR, which will flip this "
-    "marker to red until it is removed or re-scoped."
-)
 
 
 def _ask(radio, cmd: str) -> str:
@@ -112,12 +100,14 @@ def test_content_heavy_titles_reach_air(radio, title):
     assert radio.wait_for_version(timeout=10)
 
 
-@pytest.mark.xfail(strict=True, reason=CURLY_HASH_REASON)
-def test_curly_hash_title_known_parser_hazard(radio):
-    """The one registered hazard — see reason. When the producer ships
-    its mitigation this XPASSes red and we convert it into a
-    reach-air assertion like the others."""
-    _air_the_title(radio, "Track #{1+1} Name")
+def test_curly_hash_title_reaches_air(radio):
+    """The one annotate-parser hazard ever measured (2.1.3-2.4.1: a
+    title containing the literal '#{' was pushed, accepted, and never
+    reached air) — now defused by the producer into '# {', which every
+    engine carries on air as ordinary text. Marker removed in the
+    commit that shipped the defuse, per the ratchet rule."""
+    media_id = _air_the_title(radio, "Track #{1+1} Name")
+    assert media_id
 
 
 def test_garbage_stream_ids_harm_nothing(radio):

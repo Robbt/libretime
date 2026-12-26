@@ -9,6 +9,18 @@ from .events import ActionEvent, AnyEvent, EventKind, FileEvent, WebStreamEvent
 logger = logging.getLogger(__name__)
 
 
+def _annotate_text(value: str) -> str:
+    # Annotate-value dialect, measured across the supported engines:
+    # '"' must stay backslash-escaped, newlines would end the telnet
+    # command line (and the connection layer refuses them outright),
+    # and the literal sequence "#{" is interpolation syntax to the
+    # annotate parser — a title containing it is pushed, resolved and
+    # then NEVER reaches air. Defuse the sequence with a space: titles
+    # with "#{" are vanishingly rare, a track that silently never
+    # plays is not an acceptable trade for pixel-exact text.
+    return value.replace('"', '\\"').strip().replace("\n", " ").replace("#{", "# {")
+
+
 def create_liquidsoap_annotation(file_event: FileEvent) -> str:
     # We need liq_start_next value in the annotation. That is the value that controls
     # overlap duration of crossfade.
@@ -41,12 +53,10 @@ def create_liquidsoap_annotation(file_event: FileEvent) -> str:
     # the metadata we get from LibreTime. (You can modify metadata in LibreTime's library,
     # which doesn't get saved back to the file.)
     if file_event.artist_name:
-        value = file_event.artist_name.replace('"', '\\"').strip().replace("\n", " ")
-        annotations["artist"] = value
+        annotations["artist"] = _annotate_text(file_event.artist_name)
 
     if file_event.track_title:
-        value = file_event.track_title.replace('"', '\\"').strip().replace("\n", " ")
-        annotations["title"] = value
+        annotations["title"] = _annotate_text(file_event.track_title)
 
     annotations_str = ",".join(f'{key}="{value}"' for key, value in annotations.items())
 

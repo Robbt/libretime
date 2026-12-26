@@ -124,3 +124,35 @@ def test_real_overrides_still_annotated():
     assert 'liq_cue_out="180.5"' in annotation
     assert "liq_fade_out" not in annotation
     assert "liq_cue_in" not in annotation
+
+
+def test_annotation_defuses_annotate_parser_hazards():
+    """Measured on the engine matrix: a title containing "#{" is
+    accepted by the engine and never reaches air (annotate-value
+    interpolation), and a raw '"' must stay backslash-escaped. The
+    producer defuses both; a newline is sanitized to a space (the
+    connection layer refuses it outright as a second defense)."""
+    file_event = FileEvent(
+        type=EventKind.FILE,
+        row_id=1,
+        start=datetime(2020, 1, 1),
+        end=datetime(2020, 1, 2),
+        uri="dummy",
+        id=1,
+        show_name="test",
+        fade_in=0,
+        fade_out=0,
+        cue_in=0,
+        cue_out=0,
+        mime="mime",
+        replay_gain=0.0,
+        filesize=1234,
+        artist_name='Bad "Artist" #{1}',
+        track_title="O'Brien\nnext #{hack}",
+    )
+    annotation = create_liquidsoap_annotation(file_event)
+
+    assert "#{" not in annotation
+    assert "# {" in annotation
+    assert "\n" not in annotation
+    assert r"\"Artist\"" in annotation  # engine-dialect quote escaping kept
