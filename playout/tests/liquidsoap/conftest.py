@@ -144,11 +144,27 @@ def radio(tmp_path_factory, liq_version):
         pytest.xfail(f"{reason} | first compiler line: "
                      f"{first_error_line(probe.stdout + probe.stderr)}")
 
+    # Reverse-channel stub: the gateway execs libretime-playout-notify
+    # from THIS process env at boot, so the PATH we hand the engine is
+    # the PATH every later callback resolves against. The stub answers
+    # every verb (including the live-auth gate) with success — that is
+    # the fixture's only purpose: it lets the live-input MECHANISM
+    # (connect, kick, mount reuse) be tested without any auth policy
+    # whatsoever. Auth policy itself is deliberately out of scope for
+    # this suite. The gateway logs each command line before exec'ing
+    # it, so transcript assertions are unaffected either way.
+    stub_dir = tmp / "bin"
+    stub_dir.mkdir()
+    stub = stub_dir / "libretime-playout-notify"
+    stub.write_text("#!/bin/sh\nexit 0\n")
+    stub.chmod(0o755)
+
     engine_log = open(tmp / "engine.log", "wb")
     proc = subprocess.Popen(  # noqa: S603
         ["liquidsoap", str(target)],  # noqa: S607
         stdout=engine_log,
         stderr=subprocess.STDOUT,
+        env={**os.environ, "PATH": f"{stub_dir}:{os.environ['PATH']}"},
     )
 
     try:

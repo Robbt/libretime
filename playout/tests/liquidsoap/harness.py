@@ -6,9 +6,11 @@ lives in conftest.py so every module in this directory shares ONE
 booted radio.
 """
 
+import os
 import re
 import socket
 import struct
+import subprocess
 import threading
 import wave
 from math import pi, sin
@@ -123,3 +125,61 @@ class FakeIcecast:
         self.stopped.set()
         self.thread.join(timeout=3)
         self.sock.close()
+
+
+class LivePusher:
+    """A real DJ van: streams audio into a harbor mount using a second
+    liquidsoap as the icecast client.
+
+    Deliberately the proven station recipe (output.icecast(%mp3, sine))
+    rather than a hand-rolled socket: raw SOURCE requests get rejected
+    before any callback we can observe, while an engine pusher behaves
+    byte-identically to buttinski on every supported version.
+
+    The live-auth gate resolves against the fixture's notify stub
+    (always accept), so this class tests the live-input mechanism —
+    connect, kick, mount reuse — never an auth policy.
+    """
+
+    def __init__(self, port: int, mount: str = "main", seconds: float = 300.0):
+        script = (
+            "output.icecast(\n"
+            "  %mp3(bitrate=64),\n"
+            f'  host="127.0.0.1", port={port},\n'
+            '  password="fixture-source-password", mount="/' + mount + '",\n'
+            '  fallible=true,\n'  # no restart= on 2.x output.icecast
+            f"  sine(duration={seconds}))\n"
+        )
+        if os.geteuid() == 0:  # CI container fact, same as the radio itself
+            script = "settings.init.allow_root.set(true)\n" + script
+        self._script = script
+        self._proc: subprocess.Popen | None = None
+        self._log = None
+
+    def start(self, log_path: Path) -> None:
+        self._log = open(log_path, "wb")
+        self._proc = subprocess.Popen(  # noqa: S603
+            ["liquidsoap", "-"],  # noqa: S607
+            stdin=subprocess.PIPE,
+            stdout=self._log,
+            stderr=subprocess.STDOUT,
+        )
+        assert self._proc.stdin is not None
+        self._proc.stdin.write(self._script.encode())
+        self._proc.stdin.close()
+
+    def hang_up(self) -> None:
+        if self._proc is None:
+            return
+        self._proc.terminate()
+        try:
+            self._proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self._proc.kill()
+            self._proc.wait(timeout=5)
+        if self._log is not None:
+            self._log.close()
+        self._proc = None
+
+    def alive(self) -> bool:
+        return self._proc is not None and self._proc.poll() is None
