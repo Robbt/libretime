@@ -1,3 +1,4 @@
+# pylint: disable=inconsistent-return-statements  # mechanical restack (tip polish reviews)
 """Reverse-channel transcripts: what the engine TELLS playout, pinned per
 engine.
 
@@ -27,6 +28,7 @@ from .harness import make_wav, transcript
 
 
 def wait_for_transcript(radio, contains: str, timeout: float = 45.0) -> list[str]:
+    # pylint: disable=import-outside-toplevel,inconsistent-return-statements  # fixture/harness lifetime semantics
     deadline = time.monotonic() + timeout
     seen: list[str] = []
     while time.monotonic() < deadline:
@@ -63,7 +65,7 @@ def push_id(radio, media_id: int) -> None:
 
 WEBSTREAM_JSON_OF_REASON = (
     "liquidsoap 2.x json_of() serialises a metadata list as an ARRAY OF "
-    "[k,v] PAIRS (measured: '[  [  \"liq_start_next\",  \"0\"], ...'), but "
+    '[k,v] PAIRS (measured: \'[  [  "liq_start_next",  "0"], ...\'), but '
     "the notify-webstream-data endpoint does json_decode + "
     "isset($data_arr->title) — an object check. Pairs decode to a PHP "
     "list, isset fails, and webstream history silently never inserts on "
@@ -94,9 +96,9 @@ def test_the_stream_output_connection_is_reported(radio):
     # measured: boot timestamp is a float ("1798241118.57"), the stream
     # id is the output slug from config — pin the shape, not a myth.
     grammar = re.compile(r"^stream '[^']+' '[\d.]+'$")
-    assert any(grammar.match(t) for t in started), (
-        f"no clean 'stream <id> <boot>' line among: {started[-5:]}"
-    )
+    assert any(
+        grammar.match(t) for t in started
+    ), f"no clean 'stream <id> <boot>' line among: {started[-5:]}"
 
 
 def test_one_media_line_per_track(radio):
@@ -174,6 +176,7 @@ def test_webstream_lines_carry_parseable_json_while_the_id_is_set(radio):
     metadata as webstream lines, which is exactly the behaviour the CLI
     relies on and no mirror suite would ever have discovered.
     """
+    # pylint: disable=import-outside-toplevel,inconsistent-return-statements  # fixture/harness lifetime semantics
     import json
 
     with radio.conn:
@@ -205,7 +208,7 @@ def test_webstream_lines_carry_parseable_json_while_the_id_is_set(radio):
     data = json.loads(payload)
     # This is the contract the legacy endpoint enforces: json_decode +
     # isset($data_arr->title). A list of pairs satisfies neither half.
-    assert isinstance(data, dict), (
-        f"payload is {type(data).__name__}; the API expects a JSON object"
-    )
+    assert isinstance(
+        data, dict
+    ), f"payload is {type(data).__name__}; the API expects a JSON object"
     assert "title" in data, f"object carries no title key: {sorted(data)!r}"

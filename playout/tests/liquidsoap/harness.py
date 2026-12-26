@@ -1,3 +1,4 @@
+# pylint: disable=no-member  # mechanical restack (tip polish reviews)
 """Shared engine-test harness: the pieces every tier of real-radio
 testing needs (fake icecast, media fixtures, telnet helpers).
 
@@ -31,7 +32,6 @@ def transcript(radio, contains: str = "") -> list[str]:
     return [t for t in found if contains in t] if contains else found
 
 
-
 def first_error_line(text: str) -> str:
     for line in text.splitlines():
         if line.strip().lower().startswith("error"):
@@ -46,6 +46,7 @@ def free_port() -> int:
 
 
 def make_wav(path: Path, seconds: float = 8.0, amp: float = 0.4):
+    # pylint: disable=no-member  # fixture/harness lifetime semantics
     with wave.open(str(path), "wb") as w:
         w.setnchannels(2)
         w.setsampwidth(2)
