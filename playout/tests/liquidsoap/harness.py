@@ -12,6 +12,7 @@ import socket
 import struct
 import subprocess
 import threading
+import time
 import wave
 from math import pi, sin
 from pathlib import Path
@@ -65,17 +66,30 @@ class FakeIcecast:
     `bytes_received` accumulates streamed audio for the decode tier.
     """
 
-    def __init__(self):
-        self.port = free_port()
-        self.sock = socket.socket()
-        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.sock.bind(("127.0.0.1", self.port))
-        self.sock.listen(4)
+    def __init__(self, port: int | None = None):
+        self.port = port if port is not None else free_port()
         self.stopped = threading.Event()
         self.accepted = 0
         self.bytes_received = 0
         self.conns: list[socket.socket] = []
+        self._capf = None
+        self._cap_bytes = 0
+        self.sock = socket.socket()
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", self.port))
+        self.sock.listen(4)
         self.thread = threading.Thread(target=self._run, daemon=True)
+
+    def start_capture(self, path: Path) -> None:
+        """Pipe everything streamed to the relay into a file (capped):
+        the audio-truth tier measures what LISTENERS receive."""
+        self._cap_bytes = 0
+        self._capf = open(path, "wb")
+
+    def stop_capture(self) -> None:
+        if self._capf is not None:
+            self._capf.close()
+            self._capf = None
 
     def drop_clients(self):
         """Hang up every live source connection without dying ourselves:
@@ -114,6 +128,9 @@ class FakeIcecast:
                     if not chunk:
                         break
                     self.bytes_received += len(chunk)
+                    if self._capf is not None and self._cap_bytes < 4_000_000:
+                        self._capf.write(chunk)
+                        self._cap_bytes += len(chunk)
                 except OSError:
                     break
         finally:
@@ -183,3 +200,99 @@ class LivePusher:
 
     def alive(self) -> bool:
         return self._proc is not None and self._proc.poll() is None
+
+
+# ---------------------------------------------------------------------------
+# Audio truth: decode what the relay received, using the engine itself.
+# (apt images ship ffmpeg, savonet images do NOT — but every container has
+# the one decoder that defines audio here. Engine-decodes-engine.)
+# ---------------------------------------------------------------------------
+
+def decode_to_wav(src: Path, dst: Path, timeout: float = 240.0) -> None:
+    """Decode a captured broadcast stream with the engine, in real time.
+
+    liquidsoap paces audio to the clock and output.file happily keeps
+    the server alive after the source is done — so we watch the wav:
+    once its size stands still for 3 s the audio is complete, and a
+    SIGTERM gives liquidsoap's graceful shutdown the chance to
+    finalize the header (kill would corrupt it).
+    """
+    script = (
+        f'ignore(output.file(%wav, "{dst}", fallible=true, single("{src}")))\n'
+    )
+    if os.geteuid() == 0:
+        script = "settings.init.allow_root.set(true)\n" + script
+
+    log = open(dst.with_suffix(".decodelog"), "wb")
+    proc = subprocess.Popen(  # noqa: S603,S607
+        ["liquidsoap", "-"],
+        stdin=subprocess.PIPE,
+        stdout=log,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        assert proc.stdin is not None
+        proc.stdin.write(script.encode())
+        proc.stdin.close()
+
+        deadline = time.monotonic() + timeout
+        last, stable_since = -1, time.monotonic()
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                break
+            size = dst.stat().st_size if dst.exists() else -1
+            if size == last and size > 0:
+                if time.monotonic() - stable_since > 3.0:
+                    break
+            else:
+                last, stable_since = size, time.monotonic()
+            time.sleep(0.5)
+        proc.terminate()
+        proc.wait(timeout=20)
+    except Exception:
+        proc.kill()
+        raise
+    finally:
+        log.close()
+
+    if not dst.exists() or dst.stat().st_size == 0:
+        raise AssertionError(
+            "decode produced no wav; decoder log tail:\n"
+            + (dst.with_suffix(".decodelog").read_text(errors="replace")[-800:])
+        )
+
+
+def rms_dbfs(path: Path, t0: float = 0.0, t1: float | None = None) -> float:
+    """Windowed RMS of a decoded wav, dBFS (stereo 16-bit assumed)."""
+    import struct as _struct
+    from math import log10 as _log10, sqrt as _sqrt
+
+    with wave.open(str(path)) as w:
+        rate, n = w.getframerate(), w.getnframes()
+        start = max(0, int(t0 * rate))
+        stop = n if t1 is None else min(n, int(t1 * rate))
+        w.setpos(start)
+        raw = w.readframes(stop - start)
+
+    samples = [abs(a) for a, _ in _struct.iter_unpack("<hh", raw)]
+    if not samples:
+        return -120.0
+    mean_sq = sum(x * x for x in samples) / len(samples)
+    if mean_sq == 0:
+        return -120.0
+    return 20 * _log10(_sqrt(mean_sq) / 32768.0)
+
+
+def loud_span_dbfs(path: Path, window: float = 0.25, floor_offset: float = 20.0):
+    """(loud_seconds, peak_db): seconds whose window RMS sits within
+    floor_offset dB of the loudest window."""
+    with wave.open(str(path)) as w:
+        total = w.getnframes() / w.getframerate()
+    peak = rms_dbfs(path)
+    loud = 0.0
+    t = 0.0
+    while t < total:
+        if rms_dbfs(path, t, t + window) >= peak - floor_offset:
+            loud += window
+        t += window
+    return loud, peak

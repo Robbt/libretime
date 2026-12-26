@@ -194,6 +194,11 @@ def radio(tmp_path_factory, liq_version):
                 proc.wait(timeout=5)
     finally:
         icecast.stop()
+        # failure-injection tests may have replaced the relay; make no
+        # listener out of the replacement either.
+        replacement = getattr(client, "icecast", None)
+        if replacement is not None and replacement is not icecast:
+            replacement.stop()
         engine_log.close()
 
 
