@@ -299,11 +299,31 @@ def http_fallback(~http_input_id,~http,~default)
     sequence([fade.out(a),fade.in(b)])
   end
 
+  # ORIGIN OF THE 2.3.x SESSION CRASH (registered canary:
+  # test_relay_outage_sequence_keeps_the_engine_alive; full analysis in
+  # this PR's description). The predicate above polled
+  # server.execute("<http_input_id>.status") — a command that exists
+  # only when the http input is instantiated, and THIS LINE OF SCRIPT
+  # SHIPS IT COMMENTED OUT. An unknown command answers empty, which
+  # connected() read as connected=true; with the relay lane and the
+  # default lane being the SAME source (callers pass l twice), the
+  # switch then toggled branches in time with the chain's own
+  # track-to-track readiness, crossing every toggle through
+  # to_live's add([fade.in(l), fade.out(l)]). add() pulls every child
+  # every frame — on frames where l is briefly not ready that is an
+  # illegal get: silent double-fade wobble on old engines, a fatal
+  # Source.Unavailable clock abort on 2.3.x.
+  #
+  # While the relay input is absent, the lane is PINNED off: no
+  # predicate evaluation, no toggling, no transition races — and the
+  # switch keeps providing the exact infallibility shield
+  # add(normalize=false, !sources) requires, unchanged on every
+  # supported engine. #3427 reintroduces the http input; it restores
+  # the live predicate as part of wiring the relay for real.
   switch(
     track_sensitive=false,
     transitions=[to_live,to_static],
-    [(# make sure it is connected, and not buffering
-      {connected() and source.is_ready(http) and !web_stream_enabled}, http),
+    [({false}, http),
      ({true},default)])
 
 end
