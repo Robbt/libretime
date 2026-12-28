@@ -24,7 +24,6 @@ from libretime_playout.player.events import EventKind, FileEvent
 from libretime_playout.player.liquidsoap import create_liquidsoap_annotation
 
 from .harness import make_wav
-from .radio_test import WEBSTREAM_REASON
 
 CLIENT_FILE = (
     Path(__file__).parents[2]
@@ -216,10 +215,9 @@ def test_web_stream_id_lifecycle(radio):
     assert "-1" in ask(radio, "web_stream.get_id")
 
 
-@pytest.mark.xfail(strict=True, reason=WEBSTREAM_REASON)
 def test_http_stop_is_answered(radio):
-    """Counterpart of web_stream_start_buffer's http.restart — same
-    defect (#3427 supplies the http input both commands need)."""
+    """Counterpart of web_stream_start_buffer's http.restart — the input
+    registers start/stop/url/status; #3427's rebase made all four real."""
     answer = ask(radio, "http.stop")
     assert not answer.lower().startswith("error"), answer
 

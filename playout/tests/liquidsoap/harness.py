@@ -300,3 +300,45 @@ def loud_span_dbfs(path: Path, window: float = 0.25, floor_offset: float = 20.0)
             loud += window
         t += window
     return loud, peak
+
+
+def encode_to_mp3(
+    src: Path, dst: Path, seconds: float, timeout: float | None = None
+) -> None:
+    """Encode a wav to mp3 with the engine — the same real-time-pacing
+    and stability-watch logic as decode_to_wav."""
+    script = (
+        f'ignore(output.file(%mp3(bitrate=64), "{dst}", fallible=true, '
+        f'single("{src}")))\n'
+    )
+    if os.geteuid() == 0:
+        script = "settings.init.allow_root.set(true)\n" + script
+    proc = subprocess.Popen(  # noqa: S603,S607
+        ["liquidsoap", "-"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        assert proc.stdin is not None
+        proc.stdin.write(script.encode())
+        proc.stdin.close()
+        deadline = time.monotonic() + (timeout or seconds + 25)
+        last, stable = -1, time.monotonic()
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                break
+            size = dst.stat().st_size if dst.exists() else -1
+            if size == last and size > 0:
+                if time.monotonic() - stable > 2.0:
+                    break
+            else:
+                last, stable = size, time.monotonic()
+            time.sleep(0.5)
+        proc.terminate()
+        proc.wait(timeout=15)
+    except Exception:
+        proc.kill()
+        raise
+    if not dst.exists() or dst.stat().st_size < 1000:  # noqa: PLR2004
+        raise AssertionError("engine produced no mp3 payload")

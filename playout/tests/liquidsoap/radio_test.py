@@ -36,14 +36,6 @@ except Exception:  # pylint: disable=broad-exception-caught,import-outside-tople
 # regression record of every defect we ever fixed.
 # ---------------------------------------------------------------------------
 
-WEBSTREAM_REASON = (
-    "shipped script comments the http input out (#http = "
-    'input.http_restart(id="http")), so the http.restart/http.stop '
-    "commands playout's web_stream_start_buffer()/stop_buffer() send are "
-    "unknown to the engine on every version. Fix: the #3427 webstream "
-    "rework."
-)
-
 
 def test_engine_pin_matches_matrix(radio, liq_version):
     pin = os.environ.get("LIQUIDSOAP_MATRIX_VERSION")
@@ -202,9 +194,12 @@ def test_uncued_annotation_keeps_the_track_on_air(radio):
     )
 
 
-@pytest.mark.xfail(strict=True, reason=WEBSTREAM_REASON)
 def test_webstream_buffer_commands_are_answered(radio):
-    """The exact telnet writes of LiquidsoapClient.web_stream_start_buffer."""
+    """The exact telnet writes of LiquidsoapClient.web_stream_start_buffer.
+
+    Marker removed in the #3427-rebase commit that instantiates the http
+    input — per the ratchet rule, the fix and the marker deletion ship
+    together."""
     with radio.conn:
         radio.conn.write("web_stream.set_id 555")
         assert not radio.conn.read().lower().startswith("error")

@@ -34,7 +34,12 @@ def json_opt(m, k) =
 end
 
 def json_object(m) =
-  keys = ["title","artist","album","songwriter","composer","initial_uri","media_id","schedule_table_id"]
+  keys = ["title","artist","album","songwriter","composer",
+          "initial_uri","media_id","schedule_table_id",
+          # relay-lane identity: with #3427 the lane's own metadata
+          # flows here, and source_url/icy tags are what shoutcast-
+          # style inputs actually emit
+          "source_url","icy-name","icy-description"]
   fields = list.filter(fun (s) -> s != "", list.map(fun (k) -> json_opt(m, k), keys))
   string.concat(["{", string.concat(separator=",", fields), "}"])
 end
@@ -174,26 +179,56 @@ end
 #   fade using both cross() and switch().buffer=5.,max=15.,,autostart=false
 def input.http_restart(~id,~initial_url="http://dummy/url")
 
-  source = audio_to_stereo( mksafe(input.http(id=id,initial_url)))
+  # No mksafe: its fallback latches until the primary starts a NEW TRACK,
+  # so relay streams (which rarely announce tracks) would play silence
+  # forever while logs claim "connected". The input stays fallible and
+  # the lane hands over purely by readiness. The small buffer absorbs
+  # reconnect jitter and bounds audio held against a stopped stream;
+  # no autostart: playout connects the input, boot never does.
+  # (max= measured OK 2.1.3 through 2.4.1.)
+  source = to_stereo(id="stereo:#{id}",
+                     buffer(max=2., input.http(id=id, initial_url,
+                                               start=false)))
 
   def stopped()
     "stopped" == list.hd(server.execute("#{id}.status"), default="")
   end
 
+  # URL memory restores the 1.4 guarantee that setting a new URL does
+  # not disturb an ongoing connection: a schedule refresh re-pushing the
+  # stream already on air must not reconnect it (every reconnect was an
+  # audible dropout). Tracked from playout's own commands only — no
+  # status polling, no engine opinions, nothing that answers differently
+  # per Liquidsoap version.
+  last_url = ref("")
+  wanted   = ref(false)
+
+  server.register(namespace=id,
+                  "forget",
+                  usage="forget",
+                  fun (_) -> begin wanted := false "Done" end)
+
   server.register(namespace=id,
                   "restart",
                   usage="restart [url]",
                   fun (url) -> begin
-                    if url != "" then
-                      log(string_of(server.execute("#{id}.url #{url}")))
+                    if url != "" and url == !last_url and !wanted then
+                      log("#{id}: already assigned to #{url}, not restarting")
+                      "Done"
+                    else
+                      if url != "" then
+                        last_url := url
+                        wanted := true
+                        log(string_of(server.execute("#{id}.url #{url}")))
+                      end
+                      log(string_of(server.execute("#{id}.stop")))
+                      add_timeout(0.5,
+                        { if stopped() then
+                            log(string_of(server.execute("#{id}.start"))) ;
+                            (-1.)
+                          else 0.5 end})
+                      "Done"
                     end
-                    log(string_of(server.execute("#{id}.stop")))
-                    add_timeout(0.5,
-                      { if stopped() then
-                          log(string_of(server.execute("#{id}.start"))) ;
-                          (-1.)
-                        else 0.5 end})
-                    "Done"
                   end)
 
   source

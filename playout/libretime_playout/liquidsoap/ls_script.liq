@@ -71,7 +71,12 @@ def create_source()
 %endif
 
     l = metadata.map(notify_queue,l)
-    l = cross_http(http_input_id="http",l)
+    # The relay machinery no longer wraps the SCHEDULE chains:
+    # cross_http belongs to the webstream lane (its own source, below),
+    # so schedule metadata never masquerades as webstream now-playing;
+    # http_fallback stays but PINNED off in ls_lib — it is the
+    # infallibility shield add(normalize=false, !sources) requires
+    # (see the origin analysis registered with the 2.3.x canary).
     l = http_fallback(http_input_id="http", http=l, default=l)
     l = metadata.map(id="map_metadata:schedule", update=false, append_title, l)
     sources := list.append([l], !sources)
@@ -101,8 +106,19 @@ dynamic_metadata_callback := queue.insert_metadata
 
 output.dummy(fallible=true, queue)
 
-#http = input.http_restart(id="http")
-#output.dummy(fallible=true, http)
+# The webstream lane (#3427 rework, rebased onto the unified script):
+# WHEN the stream may be on air is decided by the calendar flag playout
+# itself sets (sources.start/stop_web_stream at the row's seconds) — a
+# flag only our scheduler touches cannot lie and has no per-version
+# behavior. WHETHER it is there while the flag holds is decided purely
+# by readiness: a switch child that is not playing is never chosen, and
+# the fallback yields to the schedule. Nothing on this path polls the
+# engine for status — the historical bug was a polled witness with a
+# mismatched polarity, answering differently per Liquidsoap version.
+http = input.http_restart(id="http")
+http = cross_http(http_input_id="http", http)
+web_stream = switch(track_sensitive=false, [({!web_stream_enabled}, http)])
+stream_queue = fallback(track_sensitive=false, [web_stream, queue])
 
 ignore(output.dummy(queue, fallible=true))
 
@@ -124,7 +140,10 @@ server.register(namespace="sources",
 server.register(namespace="sources",
                 description="Stop webstream source",
                 "stop_web_stream",
-                fun (_) -> begin log("sources.stop_web_stream") web_stream_enabled := false "disabled" end)
+                fun (_) -> begin log("sources.stop_web_stream") web_stream_enabled := false
+                    ignore(server.execute("http.forget"))
+                    ignore(server.execute("http.stop"))
+                    "disabled" end)
 
 server.register(namespace="web_stream",
                 description="Set the web stream id",
@@ -185,7 +204,7 @@ end
 s = switch(id="switch:blank+schedule",
             track_sensitive=false,
             transitions=[transition_default, transition],
-            [({!schedule_streaming}, queue), ({true}, default)]
+            [({!schedule_streaming}, stream_queue), ({true}, default)]
     )
 
 s = if input_show_port != 0 and input_show_mount != "" then
