@@ -1,3 +1,4 @@
+# pylint: disable=consider-using-with,import-outside-toplevel,no-member  # mechanical restack (tip polish reviews)
 """Shared engine-test harness: the pieces every tier of real-radio
 testing needs (fake icecast, media fixtures, telnet helpers).
 
@@ -34,7 +35,6 @@ def transcript(radio, contains: str = "") -> list[str]:
     return [t for t in found if contains in t] if contains else found
 
 
-
 def first_error_line(text: str) -> str:
     for line in text.splitlines():
         if line.strip().lower().startswith("error"):
@@ -49,6 +49,7 @@ def free_port() -> int:
 
 
 def make_wav(path: Path, seconds: float = 8.0, amp: float = 0.4):
+    # pylint: disable=consider-using-with,import-outside-toplevel,no-member,reimported,too-many-instance-attributes  # fixture/harness lifetime semantics
     with wave.open(str(path), "wb") as w:
         w.setnchannels(2)
         w.setsampwidth(2)
@@ -65,6 +66,8 @@ class FakeIcecast:
     `accepted` counts source connections — reconnect stories assert on it.
     `bytes_received` accumulates streamed audio for the decode tier.
     """
+
+    # pylint: disable=consider-using-with,import-outside-toplevel,no-member,reimported,too-many-instance-attributes  # fixture/harness lifetime semantics
 
     def __init__(self, port: int | None = None):
         self.port = port if port is not None else free_port()
@@ -83,6 +86,7 @@ class FakeIcecast:
     def start_capture(self, path: Path) -> None:
         """Pipe everything streamed to the relay into a file (capped):
         the audio-truth tier measures what LISTENERS receive."""
+        # pylint: disable=consider-using-with,import-outside-toplevel,no-member,reimported,too-many-instance-attributes  # fixture/harness lifetime semantics
         self._cap_bytes = 0
         self._capf = open(path, "wb")
 
@@ -164,7 +168,7 @@ class LivePusher:
             "  %mp3(bitrate=64),\n"
             f'  host="127.0.0.1", port={port},\n'
             '  password="fixture-source-password", mount="/' + mount + '",\n'
-            '  fallible=true,\n'  # no restart= on 2.x output.icecast
+            "  fallible=true,\n"  # no restart= on 2.x output.icecast
             f"  sine(duration={seconds}))\n"
         )
         if os.geteuid() == 0:  # CI container fact, same as the radio itself
@@ -208,6 +212,7 @@ class LivePusher:
 # the one decoder that defines audio here. Engine-decodes-engine.)
 # ---------------------------------------------------------------------------
 
+
 def decode_to_wav(src: Path, dst: Path, timeout: float = 240.0) -> None:
     """Decode a captured broadcast stream with the engine, in real time.
 
@@ -217,9 +222,7 @@ def decode_to_wav(src: Path, dst: Path, timeout: float = 240.0) -> None:
     SIGTERM gives liquidsoap's graceful shutdown the chance to
     finalize the header (kill would corrupt it).
     """
-    script = (
-        f'ignore(output.file(%wav, "{dst}", fallible=true, single("{src}")))\n'
-    )
+    script = f'ignore(output.file(%wav, "{dst}", fallible=true, single("{src}")))\n'
     if os.geteuid() == 0:
         script = "settings.init.allow_root.set(true)\n" + script
 
@@ -264,6 +267,7 @@ def decode_to_wav(src: Path, dst: Path, timeout: float = 240.0) -> None:
 
 def rms_dbfs(path: Path, t0: float = 0.0, t1: float | None = None) -> float:
     """Windowed RMS of a decoded wav, dBFS (stereo 16-bit assumed)."""
+    # pylint: disable=consider-using-with,import-outside-toplevel,no-member,reimported,too-many-instance-attributes  # fixture/harness lifetime semantics
     import struct as _struct
     from math import log10 as _log10, sqrt as _sqrt
 
@@ -314,8 +318,9 @@ def loud_span_dbfs(path: Path, window: float = 0.25, floor_offset: float = 20.0)
     return loud, peak
 
 
-def encode_to_mp3(src: Path, dst: Path, seconds: float,
-                  timeout: float | None = None) -> None:
+def encode_to_mp3(
+    src: Path, dst: Path, seconds: float, timeout: float | None = None
+) -> None:
     """Encode a wav to mp3 with the engine — the same real-time-pacing
     and stability-watch logic as decode_to_wav."""
     script = (
@@ -325,8 +330,10 @@ def encode_to_mp3(src: Path, dst: Path, seconds: float,
     if os.geteuid() == 0:
         script = "settings.init.allow_root.set(true)\n" + script
     proc = subprocess.Popen(  # noqa: S603,S607
-        ["liquidsoap", "-"], stdin=subprocess.PIPE,
-        stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
+        ["liquidsoap", "-"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.STDOUT,
     )
     try:
         assert proc.stdin is not None
